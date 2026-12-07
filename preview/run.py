@@ -1,0 +1,72 @@
+"""python -m preview.run seed|alumno|coach|recepcion|plataforma"""
+
+import os
+import sys
+
+PORTS = {"alumno": 8131, "coach": 8132, "recepcion": 8133, "plataforma": 8134}
+
+
+def seed():
+    from django.contrib.auth import get_user_model
+    from django.contrib.auth.models import Permission
+    from django.core.management import call_command
+    from django.db import transaction
+    from django.utils import timezone
+    from classes.models import Booking, Lesson, Wallet
+
+    call_command("migrate", interactive=False)
+    call_command("demo")
+    with transaction.atomic():
+        users = get_user_model().objects
+        coach, _ = users.get_or_create(
+            username="ana", defaults={"first_name": "Ana", "last_name": "Ruiz"}
+        )
+        reception, _ = users.get_or_create(
+            username="recepcion", defaults={"is_staff": True}
+        )
+        reception.user_permissions.set(
+            Permission.objects.filter(
+                content_type__app_label="classes",
+                codename__in=[
+                    "view_lesson",
+                    "change_lesson",
+                    "add_lesson",
+                    "view_wallet",
+                    "change_wallet",
+                    "view_booking",
+                    "change_booking",
+                ],
+            )
+        )
+        Lesson.objects.filter(coach="Ana Ruiz").update(coach_account=coach)
+        first = Lesson.objects.filter(
+            coach_account=coach, starts__date=timezone.localdate()
+        ).first()
+        for username, name in [("paula", "Paula"), ("leo", "Leo")]:
+            student, _ = users.get_or_create(
+                username=username, defaults={"first_name": name}
+            )
+            Wallet.objects.get_or_create(user=student, defaults={"credits": 3})
+            Booking.objects.get_or_create(user=student, lesson=first)
+
+
+if __name__ == "__main__":
+    import django
+    from django.contrib.staticfiles.handlers import StaticFilesHandler
+    from django.core.wsgi import get_wsgi_application
+    from waitress import serve
+
+    role = sys.argv[1] if len(sys.argv) == 2 else ""
+    if role not in {*PORTS, "seed"}:
+        sys.exit(__doc__)
+    os.environ["DJANGO_SETTINGS_MODULE"] = "preview.settings"
+    os.environ["PILATES_PREVIEW_ROLE"] = role
+    django.setup()
+    if role == "seed":
+        seed()
+    else:
+        serve(
+            StaticFilesHandler(get_wsgi_application()),
+            host="127.0.0.1",
+            port=PORTS[role],
+        )

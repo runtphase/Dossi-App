@@ -51,6 +51,35 @@ class ReservationFlow(TestCase):
         self.client.post(self.reserve)
         self.assertFalse(Booking.objects.exists())
 
+    def test_coach_only_manages_assigned_classes(self):
+        self.assertEqual(self.client.get("/coach/").status_code, 403)
+        teacher = get_user_model().objects.create_user("coach")
+        self.lesson.coach_account = teacher
+        self.lesson.starts = timezone.now()
+        self.lesson.save()
+        booking = Booking.objects.create(lesson=self.lesson, user=self.student)
+        self.client.force_login(teacher)
+        self.assertContains(self.client.get("/coach/"), self.lesson.title)
+        self.client.post(f"/coach/asistencia/{booking.pk}/", {"present": "yes"})
+        booking.refresh_from_db()
+        self.assertTrue(booking.attended)
+        other = Lesson.objects.create(
+            title="Otra sesión",
+            coach=self.lesson.coach,
+            room="B",
+            capacity=1,
+            mode="mat",
+            starts=timezone.now(),
+        )
+        private = Booking.objects.create(lesson=other, user=self.student)
+        self.assertEqual(self.client.get(f"/coach/?clase={other.pk}").status_code, 404)
+        self.assertEqual(
+            self.client.post(
+                f"/coach/asistencia/{private.pk}/", {"present": "yes"}
+            ).status_code,
+            404,
+        )
+
     def test_late_cancellation(self):
         self.lesson.starts = timezone.now() + timedelta(hours=1)
         self.lesson.save()

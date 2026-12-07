@@ -1,0 +1,13 @@
+{% load static %}<!doctype html><html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Administración de plataforma</title><link rel="stylesheet" href="{% static 'studio.css' %}"></head>
+<body><header><strong>Administración de plataforma</strong><span>Prototipo local · Datos ficticios</span></header>
+<main><p class="kicker">Super admin</p><h1>Estudios</h1>
+<div class="split"><section><h2>Directorio</h2>
+{% for s in studios %}<a class="row" href="?estudio={{ s.id }}" {% if s == selected %}aria-current="true"{% endif %}>
+<strong>{{ s.name }}<small>{{ s.domain }}</small></strong><span class="places">{{ s.stage }}</span></a>{% endfor %}
+</section><section class="card"><small>Configuración del estudio</small><h2>{{ selected.name }}</h2>
+<dl><dt>Etapa</dt><dd>{{ selected.stage }}</dd><dt>Dominio</dt><dd>{{ selected.domain }}</dd>
+<dt>Marca</dt><dd>{{ selected.brand }}</dd><dt>Proveedor de cobro</dt><dd>{{ selected.provider }}</dd>
+<dt>Cuenta del estudio</dt><dd>{{ selected.payments }}</dd><dt>Infraestructura</dt><dd>Pendiente de aprovisionar</dd></dl>
+</section></div></main></body></html>

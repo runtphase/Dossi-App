@@ -4,6 +4,8 @@ from django.urls import path
 from classes import team, views
 
 urlpatterns = [
+    path("coach/", team.coach_dashboard, name="coach"),
+    path("coach/asistencia/<int:pk>/", team.coach_attendance, name="coach_attendance"),
     path("equipo/", team.dashboard),
     path("equipo/asistencia/<int:pk>/", team.attendance, name="attendance"),
     path("", views.agenda, name="agenda"),

@@ -27,4 +27,10 @@ Abrir http://127.0.0.1:8000/. En /recepcion/ el administrador gestiona clases, c
 
 ## Alcance del primer corte
 
+La vista del coach está en `/coach/`. Para habilitarla, asigna la cuenta correspondiente a sus clases en recepción. El plan de administración central y la configuración de pagos están en [Operación de la plataforma](docs/specs/2026-12-08-operacion-marca-blanca.md).
+
+### Vistas locales de muestra
+
+Desde la raíz y con el entorno virtual activo, ejecutar `python -m preview.run seed`. Iniciar en terminales separadas `python -m preview.run alumno`, `python -m preview.run coach`, `python -m preview.run recepcion` y `python -m preview.run plataforma`. Abrir respectivamente los puertos 8131 en `/`, 8132 en `/coach/`, 8133 en `/equipo/` y 8134 en `/` de 127.0.0.1. Los tres primeros comparten una base local de muestra y el cuarto presenta un directorio ficticio. La imagen Docker incluye únicamente la aplicación del estudio.
+
 La cancelación devuelve un crédito hasta seis horas antes de la clase. La agenda muestra los próximos siete días en la zona horaria del estudio. Los pagos en línea, la lista de espera, los correos transaccionales y las membresías quedan para la siguiente etapa. Los mockups y los requisitos están en docs/.

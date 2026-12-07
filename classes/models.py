@@ -8,6 +8,14 @@ class Lesson(models.Model):
     title = models.CharField("Clase", max_length=100)
     mode = models.CharField("Modalidad", max_length=10, choices=MODES)
     coach = models.CharField("Coach", max_length=100)
+    coach_account = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        verbose_name="Cuenta del coach",
+        blank=True,
+        null=True,
+        on_delete=models.SET_NULL,
+        related_name="teaching_lessons",
+    )
     room = models.CharField("Sala", max_length=60)
     starts = models.DateTimeField("Inicio")
     minutes = models.PositiveIntegerField(
