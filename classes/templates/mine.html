@@ -1,0 +1,6 @@
+{% extends "base.html" %}{% block title %}Mis reservas{% endblock %}{% block body %}
+<p class="kicker">{{ user.username }}</p><h1>Mis reservas</h1><div class="split"><section><h2>Próximas clases</h2>
+{% for b in bookings %}<article class="card"><small>{{ b.lesson.starts|date:"l j F · H:i" }}</small><h2>{{ b.lesson.title }}</h2><p>{{ b.lesson.coach }} · {{ b.lesson.room }}</p>
+<details><summary>Cancelar reserva</summary><p>Con menos de 6 horas de anticipación se consume el crédito.</p><form method="post" action="{% url 'cancel' b.pk %}">{% csrf_token %}<button>Confirmar cancelación</button></form></details></article>
+{% empty %}<p class="empty">Aún no tienes clases reservadas.</p><a class="button" href="/">Explorar la agenda</a>{% endfor %}</section>
+<aside class="card balance"><h2>Créditos disponibles</h2><b>{{ wallet.credits }}</b><p>Solicita tus créditos en recepción.</p></aside></div>{% endblock %}

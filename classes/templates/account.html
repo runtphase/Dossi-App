@@ -1,0 +1,4 @@
+{% extends "base.html" %}{% block title %}Cuenta{% endblock %}{% block body %}
+<section class="account"><p class="kicker">{{ studio_name }}</p><h1>{% if signup %}Crear cuenta{% else %}Entrar{% endif %}</h1>
+<form method="post">{% csrf_token %}{{ form.as_p }}<input type="hidden" name="next" value="{{ next }}"><button>{% if signup %}Crear cuenta{% else %}Entrar{% endif %}</button></form>
+<p>{% if signup %}<a href="{% url 'login' %}">Ya tengo una cuenta</a>{% else %}<a href="{% url 'signup' %}">Crear una cuenta</a>{% endif %}</p></section>{% endblock %}
