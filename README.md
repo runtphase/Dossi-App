@@ -17,6 +17,8 @@ Abrir http://127.0.0.1:8000/. En /recepcion/ el administrador gestiona clases, c
 
 ## Preparación para Railway
 
+El servicio del piloto sigue la rama `main`. Cada push inicia la construcción del Dockerfile. La imagen comprueba las migraciones pendientes y ejecuta las pruebas antes de publicarse. Al arrancar, el servicio aplica las migraciones en el volumen, recoge los archivos estáticos y Railway comprueba `/health/`. Los demás estudios pueden usar la misma rama con sus propios servicios y volúmenes.
+
 1. Al habilitar el entorno, elegir este repositorio como fuente de un servicio con el Dockerfile de la raíz. Usar una réplica con un volumen persistente montado en /data. La aplicación usa RAILWAY_VOLUME_MOUNT_PATH y aplica las migraciones al iniciar.
 2. Configurar SECRET_KEY con un secreto aleatorio de al menos 40 caracteres mediante las variables privadas del servicio. Definir STUDIO_NAME y STUDIO_TIMEZONE (zona IANA). El puerto se toma de PORT.
 3. Configurar la ruta de salud /health/. Generar un dominio HTTPS. El host de Railway se admite mediante RAILWAY_PUBLIC_DOMAIN. Para un dominio personalizado, añadirlo a ALLOWED_HOSTS (hosts separados por comas).
