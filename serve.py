@@ -1,8 +1,28 @@
+import logging
 import os
+import threading
+import time
 import django
 from django.core.management import call_command
 from django.core.wsgi import get_wsgi_application
 from waitress import serve
+
+
+def reminders(interval):
+    """Envía recordatorios periódicamente. El estudio usa una sola réplica, y cada
+    envío queda marcado en la base, así que un reinicio no duplica avisos."""
+    from django.db import close_old_connections
+    from classes.scheduling import send_reminders
+
+    while True:
+        try:
+            send_reminders()
+        except Exception:
+            logging.exception("Fallo al enviar recordatorios")
+        finally:
+            close_old_connections()
+        time.sleep(interval)
+
 
 if __name__ == "__main__":
     os.environ.setdefault("DJANGO_SETTINGS_MODULE", "studio.settings")
@@ -10,6 +30,9 @@ if __name__ == "__main__":
     call_command("migrate", interactive=False)
     call_command("collectstatic", interactive=False, verbosity=0)
     application = get_wsgi_application()
+    interval = int(os.getenv("REMINDER_INTERVAL_SECONDS", "300"))
+    if interval > 0:
+        threading.Thread(target=reminders, args=(interval,), daemon=True).start()
     proxy = (
         {"trusted_proxy": "*", "trusted_proxy_headers": {"x-forwarded-proto"}}
         if os.getenv("RAILWAY_ENVIRONMENT")

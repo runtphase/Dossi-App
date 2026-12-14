@@ -1,0 +1,5 @@
+<form method="post" action="{{ action }}" class="attendance">{% csrf_token %}
+{% if record.no_show %}<span class="tag warn">No se presentó</span><button class="secondary" name="estado" value="pendiente">Deshacer</button>
+{% elif record.attended %}<span class="tag">Asistió</span><button class="secondary" name="estado" value="pendiente">Deshacer</button>
+{% else %}<button name="estado" value="asistio">Asistió</button><button class="secondary" name="estado" value="falta">No se presentó</button>{% endif %}
+</form>

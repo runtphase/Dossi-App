@@ -2,8 +2,9 @@
 <a class="back" href="{% url 'agenda' %}?dia={{ lesson.starts|date:'Y-m-d' }}">← Agenda</a>
 <div class="split"><section><p class="kicker">{{ lesson.get_mode_display }}</p><h1>{{ lesson.title }}</h1>
 <dl><dt>Horario</dt><dd>{{ lesson.starts|date:"D j M · H:i" }} · {{ lesson.minutes }} min</dd><dt>Coach</dt><dd>{{ lesson.coach }}</dd><dt>Sala</dt><dd>{{ lesson.room }}{% if lesson.online_url %} · también en línea{% endif %}</dd><dt>Disponibilidad</dt><dd>{% if free %}{{ free }} de {{ lesson.capacity }} plazas{% else %}Completa{% endif %}</dd><dt>Reserva</dt><dd>1 crédito</dd></dl>
-<p class="muted">Cancela con al menos {{ policy.class_cancel_hours }} horas de anticipación para recuperar tu crédito.</p>
+<p class="muted">Cancela con al menos {{ policy.class_cancel_hours }} horas de anticipación para recuperar tu crédito.{% include "_no_show_terms.html" %}</p>
 {% if booked %}{% if lesson.online_url %}<p><a href="{{ lesson.online_url }}" rel="noopener" target="_blank">Enlace para unirte en línea</a></p>{% endif %}<a class="button" href="{% url 'mine' %}">Ver mi reserva</a>
+{% elif blocked %}<p class="notice warn">Por inasistencias acumuladas no puedes reservar hasta el {{ blocked|date:"l j \d\e F \a \l\a\s H:i" }}. Contacta con recepción si crees que es un error.</p>
 {% elif waiting %}<p class="notice">Estás en la lista de espera, posición {{ position }}. Si se libera un lugar te inscribimos y descontamos 1 crédito.</p><form method="post" action="{% url 'leave_waitlist' lesson.pk %}">{% csrf_token %}<button class="secondary">Salir de la lista de espera</button></form>
 {% elif state == "pronto" %}<p class="notice">Las reservas abren el {{ opens|date:"l j \d\e F \a \l\a\s H:i" }}.</p>
 {% elif state == "cerrada" %}<p class="notice">La reserva de esta clase ya cerró.</p>

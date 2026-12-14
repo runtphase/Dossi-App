@@ -13,9 +13,20 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.clickjacking import xframe_options_exempt
 from django.views.decorators.http import require_POST
-from .models import Appointment, Booking, Lesson, Policy, Service, Wallet, WaitlistEntry
+from .models import (
+    Appointment,
+    Booking,
+    Lesson,
+    Penalty,
+    Policy,
+    Service,
+    Wallet,
+    WaitlistEntry,
+)
 from .scheduling import (
+    blocked_until,
     free_slots,
+    new_booking,
     lessons_with_places,
     notify,
     promote_waitlist,
@@ -142,6 +153,7 @@ def detail(request, pk):
             and full
             and queue < policy.waitlist_size,
             "policy": policy,
+            "blocked": blocked_until(user, policy) if user.is_authenticated else None,
         },
     )
 
@@ -176,7 +188,11 @@ def reserve(request, pk):
     previous = lesson.bookings.filter(user=request.user).first()
     if previous and previous.active:
         return redirect("mine")
-    if window_state(lesson.starts, Policy.current()) != "abierta":
+    policy = Policy.current()
+    blocked = blocked_until(request.user, policy)
+    if blocked:
+        messages.error(request, blocked_message(blocked))
+    elif window_state(lesson.starts, policy) != "abierta":
         messages.error(request, "La reserva de esta clase no está abierta.")
     elif lesson.bookings.filter(active=True).count() >= lesson.capacity:
         messages.error(request, "La clase está completa. Puedes unirte a la lista de espera.")
@@ -189,7 +205,7 @@ def reserve(request, pk):
         Booking.objects.update_or_create(
             user=request.user,
             lesson=lesson,
-            defaults={"active": True, "attended": False},
+            defaults=new_booking(lesson.starts, policy),
         )
         lesson.waitlist.filter(user=request.user).delete()
         wallet.credits -= 1
@@ -205,6 +221,13 @@ def reserve(request, pk):
     return redirect("detail", pk=pk)
 
 
+def blocked_message(until):
+    return (
+        f"Por inasistencias acumuladas no puedes reservar hasta el {when(until)}. "
+        "Contacta con recepción si crees que es un error."
+    )
+
+
 @login_required
 @require_POST
 @transaction.atomic
@@ -213,7 +236,10 @@ def join_waitlist(request, pk):
     policy = Policy.current()
     if lesson.bookings.filter(user=request.user, active=True).exists():
         return redirect("mine")
-    if (
+    blocked = blocked_until(request.user, policy)
+    if blocked:
+        messages.error(request, blocked_message(blocked))
+    elif (
         window_state(lesson.starts, policy) != "abierta"
         or lesson.waitlist.count() >= policy.waitlist_size
     ):
@@ -253,15 +279,22 @@ def mine(request):
         user=request.user, lesson__starts__gt=now, lesson__cancelled=False
     ).select_related("lesson")
     wallet, _ = Wallet.objects.get_or_create(user=request.user)
+    policy = Policy.current()
     return render(
         request,
         "mine.html",
         {
+            "blocked": blocked_until(request.user, policy),
+            "penalties": Penalty.objects.filter(
+                user=request.user,
+                waived=False,
+                created__gte=timezone.now() - timedelta(days=policy.no_show_window_days),
+            ).select_related("booking__lesson", "appointment__service"),
             "bookings": bookings,
             "appointments": appointments,
             "waiting": waiting,
             "wallet": wallet,
-            "policy": Policy.current(),
+            "policy": policy,
         },
     )
 
@@ -360,7 +393,12 @@ def reserve_appointment(request, pk):
         messages.error(request, "Elige un coach y un horario disponibles.")
         return redirect("book_service", pk=pk)
     back = f"{reverse('book_service', args=[pk])}?coach={staff.pk}&dia={timezone.localdate(starts).isoformat()}"
-    if starts not in free_slots(service, staff, timezone.localdate(starts)):
+    policy = Policy.current()
+    blocked = blocked_until(request.user, policy)
+    if blocked:
+        messages.error(request, blocked_message(blocked))
+        return redirect(back)
+    if starts not in free_slots(service, staff, timezone.localdate(starts), policy):
         messages.error(request, "Ese horario ya no está disponible.")
         return redirect(back)
     wallet, _ = Wallet.objects.get_or_create(user=request.user)
@@ -378,6 +416,7 @@ def reserve_appointment(request, pk):
         starts=starts,
         minutes=service.minutes,
         credits=service.credits,
+        reminded_at=new_booking(starts, policy)["reminded_at"],
     )
     wallet.credits -= service.credits
     wallet.save(update_fields=["credits"])

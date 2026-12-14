@@ -15,9 +15,22 @@ Referencia analizada: la página de función «Programación de clases y citas»
 | Widget del horario para la web del estudio | `/widget/` admite iframe y abre la reserva en una pestaña nueva. | `/equipo/` muestra el código |
 | Enlace para clases en línea (Zoom) | Campo de enlace en la clase o serie, visible solo para quien reservó. Sin conexión a la API de Zoom. | Clase, serie |
 
+| Recordatorios antes de la sesión | Correo con el horario vigente. Se envía una vez y se repite si cambia la hora. Un proceso dentro del servidor lo revisa cada 5 minutos. | Reglas de reserva › Recordatorios |
+| Penalizaciones por inasistencia | Inasistencia marcada por el coach o recepción. Descuenta créditos adicionales y bloquea las reservas al superar el límite configurado. Se puede condonar, y queda registrado quién lo hizo. | Coach, `/equipo/`, Recepción › Inasistencias |
+
+## Qué recibe cada vista
+
+| Función | Alumno | Coach | CRM del estudio (recepción) |
+| --- | --- | --- | --- |
+| Clases y series | Agenda, filtros y reserva | Su agenda personal | Programa series y clases sueltas, cancela y detecta choques |
+| Lista de espera | Se apunta, ve su posición y entra automáticamente | — | Ve la cola de cada clase |
+| Citas 1:1 | Elige servicio, coach y horario | Ve sus citas y su disponibilidad | Define servicios y disponibilidad, cancela con devolución |
+| Recordatorios | Recibe el correo | — | Configura con cuánta antelación se envía |
+| Inasistencias | Ve la política antes de reservar, su historial y el bloqueo | Marca asistencia o inasistencia el día de la clase | Marca hasta 14 días atrás, condona y ve el resumen por alumno |
+
 ## Pendiente respecto a la referencia
 
-- Recordatorios automáticos antes de la clase: requieren una tarea programada en Railway.
 - Generación automática de reuniones de Zoom mediante OAuth.
 - Citas recurrentes y cancelación de la serie de citas.
-- Penalizaciones adicionales por inasistencia más allá de consumir el crédito.
+- Penalización por pagos pendientes, que llegará con los pagos en línea.
+- Ficha completa del alumno en el CRM: datos de contacto, notas, historial de compras y etiquetas. Hoy el resumen está en Saldos.

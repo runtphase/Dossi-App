@@ -95,7 +95,7 @@ class ReservationFlow(TestCase):
         self.assertEqual(self.client.get("/equipo/").status_code, 302)
         self.student.is_staff = self.student.is_superuser = True
         self.student.save()
-        self.assertContains(self.client.get("/equipo/"), "Marcar asistencia")
+        self.assertContains(self.client.get("/equipo/"), "No se presentó")
         self.client.post(f"/equipo/asistencia/{booking.pk}/", {"present": "yes"})
         booking.refresh_from_db()
         self.assertTrue(booking.attended)
@@ -358,3 +358,141 @@ class ReceptionSeries(TestCase):
                 for l in series.lessons.all())
         )
         self.assertGreaterEqual(series.lessons.count(), 3)
+
+
+from .models import Penalty
+from .scheduling import blocked_until, notify_change, send_reminders
+
+
+class Reminders(TestCase):
+    def setUp(self):
+        self.student = get_user_model().objects.create_user("paula", email="p@example.com")
+        Wallet.objects.create(user=self.student, credits=5)
+        self.lesson = Lesson.objects.create(
+            title="Reformer", coach="Ana", room="Sala 1", capacity=4, mode="reformer",
+            starts=timezone.now() + timedelta(hours=30),
+        )
+        self.client.force_login(self.student)
+
+    def test_reminder_sent_once_inside_window(self):
+        self.client.post(f"/clases/{self.lesson.pk}/reservar/")
+        self.assertEqual(send_reminders(), 0)
+        later = timezone.now() + timedelta(hours=7)
+        with self.captureOnCommitCallbacks(execute=True):
+            self.assertEqual(send_reminders(now=later), 1)
+        self.assertIn("Recordatorio", mail.outbox[-1].subject)
+        self.assertEqual(send_reminders(now=later), 0)
+
+    def test_booking_inside_window_needs_no_reminder(self):
+        self.lesson.starts = timezone.now() + timedelta(hours=3)
+        self.lesson.save()
+        self.client.post(f"/clases/{self.lesson.pk}/reservar/")
+        self.assertEqual(send_reminders(), 0)
+
+    def test_time_change_resends_with_new_time(self):
+        self.client.post(f"/clases/{self.lesson.pk}/reservar/")
+        later = timezone.now() + timedelta(hours=7)
+        send_reminders(now=later)
+        before = Lesson.objects.get(pk=self.lesson.pk)
+        self.lesson.starts += timedelta(hours=1)
+        self.lesson.save()
+        notify_change(self.lesson, before)
+        self.assertEqual(send_reminders(now=later), 1)
+
+    def test_disabled_and_cancelled(self):
+        self.client.post(f"/clases/{self.lesson.pk}/reservar/")
+        Policy.objects.update_or_create(pk=1, defaults={"reminder_hours": 0})
+        self.assertEqual(send_reminders(now=timezone.now() + timedelta(hours=7)), 0)
+        Policy.objects.filter(pk=1).update(reminder_hours=24)
+        Lesson.objects.filter(pk=self.lesson.pk).update(cancelled=True)
+        self.assertEqual(send_reminders(now=timezone.now() + timedelta(hours=7)), 0)
+
+
+class NoShows(TestCase):
+    def setUp(self):
+        users = get_user_model().objects
+        self.coach = users.create_user("ana")
+        self.student = users.create_user("paula", email="p@example.com")
+        self.wallet = Wallet.objects.create(user=self.student, credits=5)
+        Policy.objects.update_or_create(
+            pk=1, defaults={"no_show_credits": 1, "no_show_limit": 2}
+        )
+
+    def lesson(self, **extra):
+        return Lesson.objects.create(
+            title="Reformer", coach="Ana", coach_account=self.coach, room="Sala 1",
+            capacity=1, mode="reformer", **{"starts": timezone.now(), **extra},
+        )
+
+    def mark(self, booking, state):
+        self.client.force_login(self.coach)
+        self.client.post(f"/coach/asistencia/{booking.pk}/", {"estado": state})
+        booking.refresh_from_db()
+        self.wallet.refresh_from_db()
+
+    def test_coach_marks_no_show_and_undoes_it(self):
+        booking = Booking.objects.create(lesson=self.lesson(), user=self.student)
+        with self.captureOnCommitCallbacks(execute=True):
+            self.mark(booking, "falta")
+        self.assertTrue(booking.no_show)
+        self.assertEqual(self.wallet.credits, 4)
+        self.assertIn("Inasistencia", mail.outbox[-1].subject)
+        self.assertEqual(Penalty.objects.get().created_by, self.coach)
+        self.mark(booking, "asistio")
+        self.assertTrue(booking.attended)
+        self.assertFalse(booking.no_show)
+        self.assertEqual(self.wallet.credits, 5)
+        self.assertTrue(Penalty.objects.get().waived)
+
+    def test_repeated_no_shows_block_bookings(self):
+        for _ in range(2):
+            booking = Booking.objects.create(lesson=self.lesson(), user=self.student)
+            self.mark(booking, "falta")
+        self.assertIsNotNone(blocked_until(self.student))
+        upcoming = self.lesson(starts=timezone.now() + timedelta(days=1))
+        self.client.force_login(self.student)
+        self.assertContains(self.client.get(f"/clases/{upcoming.pk}/"), "no puedes reservar")
+        self.client.post(f"/clases/{upcoming.pk}/reservar/")
+        self.assertFalse(Booking.objects.filter(lesson=upcoming).exists())
+        self.assertContains(self.client.get("/reservas/"), "Inasistencias recientes")
+        admin = get_user_model().objects.create_superuser("admin", password="x")
+        self.client.force_login(admin)
+        self.client.post(
+            "/recepcion/classes/penalty/",
+            {"action": "waive_selected",
+             "_selected_action": list(Penalty.objects.values_list("pk", flat=True))},
+        )
+        self.assertIsNone(blocked_until(self.student))
+        self.wallet.refresh_from_db()
+        self.assertEqual(self.wallet.credits, 5)
+        self.client.force_login(self.student)
+        self.client.post(f"/clases/{upcoming.pk}/reservar/")
+        self.assertTrue(Booking.objects.filter(lesson=upcoming, active=True).exists())
+
+    def test_blocked_student_is_skipped_on_waitlist(self):
+        other = get_user_model().objects.create_user("leo")
+        Wallet.objects.create(user=other, credits=1)
+        for _ in range(2):
+            Penalty.objects.create(user=self.student)
+        upcoming = self.lesson(starts=timezone.now() + timedelta(days=1))
+        taken = Booking.objects.create(lesson=upcoming, user=self.coach)
+        WaitlistEntry.objects.create(lesson=upcoming, user=self.student)
+        WaitlistEntry.objects.create(lesson=upcoming, user=other)
+        taken.active = False
+        taken.save()
+        from .scheduling import promote_waitlist
+        self.assertEqual(promote_waitlist(upcoming), [other])
+
+    def test_reception_marks_previous_day(self):
+        yesterday = self.lesson(starts=timezone.now() - timedelta(days=1))
+        booking = Booking.objects.create(lesson=yesterday, user=self.student)
+        desk = get_user_model().objects.create_user("desk", is_staff=True)
+        desk.user_permissions.set(Permission.objects.filter(
+            codename__in=["view_booking", "change_booking"]
+        ))
+        self.client.force_login(desk)
+        day = timezone.localdate(yesterday.starts).isoformat()
+        self.assertContains(self.client.get(f"/equipo/?dia={day}"), "Reformer")
+        self.client.post(f"/equipo/asistencia/{booking.pk}/", {"estado": "falta"})
+        booking.refresh_from_db()
+        self.assertTrue(booking.no_show)

@@ -11,6 +11,7 @@ from .models import (
     Availability,
     Booking,
     Lesson,
+    Penalty,
     Policy,
     Series,
     Service,
@@ -18,12 +19,14 @@ from .models import (
     WaitlistEntry,
 )
 from .scheduling import (
+    blocked_until,
     cancel_lesson,
     conflicts,
     notify,
     notify_change,
     promote_waitlist,
     sync_series,
+    waive,
     when,
 )
 
@@ -33,6 +36,15 @@ admin.site.index_title = "Recepción"
 
 @admin.register(Policy)
 class PolicyAdmin(admin.ModelAdmin):
+    fieldsets = [
+        ("Reservas", {"fields": ["booking_opens_days", "booking_closes_minutes",
+                                 "waitlist_size", "slot_minutes"]}),
+        ("Cancelaciones", {"fields": ["class_cancel_hours", "appointment_cancel_hours"]}),
+        ("Recordatorios", {"fields": ["reminder_hours"]}),
+        ("Inasistencias", {"fields": ["no_show_credits", "no_show_limit",
+                                      "no_show_window_days", "no_show_block_days"]}),
+    ]
+
     def has_add_permission(self, request):
         return not Policy.objects.exists()
 
@@ -217,8 +229,29 @@ class SeriesAdmin(admin.ModelAdmin):
 
 @admin.register(Wallet)
 class WalletAdmin(admin.ModelAdmin):
-    list_display = ("user", "credits")
-    search_fields = ("user__username",)
+    list_display = ("user", "credits", "attended", "no_shows", "blocked")
+    search_fields = ("user__username", "user__email", "user__first_name", "user__last_name")
+
+    @admin.display(description="Asistencias")
+    def attended(self, obj):
+        return (
+            Booking.objects.filter(user=obj.user, attended=True).count()
+            + Appointment.objects.filter(user=obj.user, attended=True).count()
+        )
+
+    @admin.display(description="Inasistencias vigentes")
+    def no_shows(self, obj):
+        policy = Policy.current()
+        return Penalty.objects.filter(
+            user=obj.user,
+            waived=False,
+            created__gte=timezone.now() - timedelta(days=policy.no_show_window_days),
+        ).count()
+
+    @admin.display(description="Reservas bloqueadas hasta")
+    def blocked(self, obj):
+        until = blocked_until(obj.user)
+        return when(until) if until else "—"
 
     def get_readonly_fields(self, request, obj=None):
         return ("user",) if obj else ()
@@ -226,9 +259,10 @@ class WalletAdmin(admin.ModelAdmin):
 
 @admin.register(Booking)
 class BookingAdmin(admin.ModelAdmin):
-    list_display = ("lesson", "user", "active", "attended")
-    list_filter = ("active", "lesson")
-    readonly_fields = ("user", "lesson", "active")
+    list_display = ("lesson", "user", "active", "attended", "no_show")
+    list_filter = ("active", "attended", "no_show", "lesson")
+    search_fields = ("user__username",)
+    readonly_fields = ("user", "lesson", "active", "attended", "no_show", "reminded_at")
 
     def has_add_permission(self, request):
         return False
@@ -252,10 +286,11 @@ class ServiceAdmin(admin.ModelAdmin):
 
 @admin.register(Appointment)
 class AppointmentAdmin(admin.ModelAdmin):
-    list_display = ("service", "starts", "staff", "user", "active", "attended")
-    list_filter = ("active", "service", "staff")
+    list_display = ("service", "starts", "staff", "user", "active", "attended", "no_show")
+    list_filter = ("active", "no_show", "service", "staff")
     date_hierarchy = "starts"
-    readonly_fields = ("service", "staff", "user", "starts", "minutes", "credits", "active")
+    readonly_fields = ("service", "staff", "user", "starts", "minutes", "credits", "active",
+                       "attended", "no_show", "reminded_at")
     actions = ["cancel_selected"]
 
     def has_add_permission(self, request):
@@ -282,3 +317,31 @@ class AppointmentAdmin(admin.ModelAdmin):
             )
             count += 1
         self.message_user(request, f"Citas canceladas: {count}.")
+
+
+@admin.register(Penalty)
+class PenaltyAdmin(admin.ModelAdmin):
+    list_display = ("user", "session", "credits", "created", "created_by", "waived", "waived_by")
+    list_filter = ("waived", "created")
+    search_fields = ("user__username",)
+    readonly_fields = ("user", "booking", "appointment", "credits", "created",
+                       "created_by", "waived", "waived_by")
+    actions = ["waive_selected"]
+
+    @admin.display(description="Sesión")
+    def session(self, obj):
+        return obj.session
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+    @admin.action(description="Condonar y devolver los créditos descontados")
+    def waive_selected(self, request, queryset):
+        count = 0
+        for penalty in queryset.filter(waived=False):
+            waive(penalty, request.user)
+            count += 1
+        self.message_user(request, f"Inasistencias condonadas: {count}.")

@@ -1,6 +1,7 @@
 from datetime import timedelta
 from django.conf import settings
 from django.db import models
+from django.utils import timezone
 from django.core.exceptions import ValidationError
 from django.core.validators import MinValueValidator
 
@@ -72,6 +73,8 @@ class Booking(models.Model):
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
     active = models.BooleanField("Activa", default=True)
     attended = models.BooleanField("Asistió", default=False)
+    no_show = models.BooleanField("No se presentó", default=False)
+    reminded_at = models.DateTimeField("Recordatorio enviado", null=True, blank=True)
 
     class Meta:
         constraints = [
@@ -104,6 +107,25 @@ class Policy(models.Model):
         "Intervalo entre horarios de citas en minutos",
         default=30,
         validators=[MinValueValidator(5)],
+    )
+    reminder_hours = models.PositiveIntegerField(
+        "Horas antes del inicio para enviar el recordatorio (0 lo desactiva)",
+        default=24,
+    )
+    no_show_credits = models.PositiveIntegerField(
+        "Créditos adicionales que se descuentan por no presentarse", default=0
+    )
+    no_show_limit = models.PositiveIntegerField(
+        "Inasistencias que bloquean nuevas reservas (0 desactiva el bloqueo)",
+        default=3,
+    )
+    no_show_window_days = models.PositiveIntegerField(
+        "Días en los que se cuentan las inasistencias",
+        default=30,
+        validators=[MinValueValidator(1)],
+    )
+    no_show_block_days = models.PositiveIntegerField(
+        "Días de bloqueo de reservas", default=7, validators=[MinValueValidator(1)]
     )
 
     class Meta:
@@ -259,6 +281,8 @@ class Appointment(models.Model):
     credits = models.PositiveIntegerField("Créditos cobrados")
     active = models.BooleanField("Activa", default=True)
     attended = models.BooleanField("Asistió", default=False)
+    no_show = models.BooleanField("No se presentó", default=False)
+    reminded_at = models.DateTimeField("Recordatorio enviado", null=True, blank=True)
 
     class Meta:
         ordering = ["starts"]
@@ -270,3 +294,56 @@ class Appointment(models.Model):
     @property
     def ends(self):
         return self.starts + timedelta(minutes=self.minutes)
+
+
+class Penalty(models.Model):
+    """Inasistencia registrada. Recepción puede condonarla y devolver lo cobrado."""
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        verbose_name="Alumno",
+        on_delete=models.CASCADE,
+        related_name="penalties",
+    )
+    booking = models.ForeignKey(
+        Booking, null=True, blank=True, on_delete=models.CASCADE, related_name="penalties"
+    )
+    appointment = models.ForeignKey(
+        Appointment,
+        null=True,
+        blank=True,
+        on_delete=models.CASCADE,
+        related_name="penalties",
+    )
+    credits = models.PositiveIntegerField("Créditos descontados", default=0)
+    created = models.DateTimeField("Fecha", default=timezone.now)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        verbose_name="Registrada por",
+        null=True,
+        on_delete=models.SET_NULL,
+        related_name="+",
+    )
+    waived = models.BooleanField("Condonada", default=False)
+    waived_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        verbose_name="Condonada por",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="+",
+    )
+
+    class Meta:
+        ordering = ["-created"]
+        verbose_name = "inasistencia"
+        verbose_name_plural = "inasistencias"
+
+    def __str__(self):
+        return f"{self.user} · {self.session}"
+
+    @property
+    def session(self):
+        if self.booking_id:
+            return f"{self.booking.lesson} · {timezone.localtime(self.booking.lesson.starts):%d/%m %H:%M}"
+        return str(self.appointment)

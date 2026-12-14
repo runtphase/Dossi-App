@@ -18,10 +18,7 @@
         <strong>{{ a.starts|date:"d/m" }}<small>{{ a.starts|time:"H:i" }}</small></strong>
         <div>{{ a.service.name }}<small>{{ a.user.get_full_name|default:a.user.username }} · {{ a.minutes }} min</small></div>
         {% if a.starts|date:"Y-m-d" == today %}
-          <form method="post" action="{% url 'coach_appointment_attendance' a.pk %}">{% csrf_token %}
-            {% if a.attended %}<button name="present" value="no">Quitar asistencia</button>
-            {% else %}<button name="present" value="yes">Marcar asistencia</button>{% endif %}
-          </form>
+          {% url 'coach_appointment_attendance' a.pk as action %}{% include "_attendance.html" with record=a action=action %}
         {% endif %}
       </div>
     {% empty %}<p class="empty">No tienes citas agendadas.</p>{% endfor %}
@@ -34,10 +31,7 @@
     {% for booking in attendees %}<div class="row">
       <strong>{{ booking.user.get_full_name|default:booking.user.username }}</strong>
       {% if selected.starts|date:"Y-m-d" == today %}
-        <form method="post" action="{% url 'coach_attendance' booking.pk %}">{% csrf_token %}
-          {% if booking.attended %}<button name="present" value="no">Quitar asistencia</button>
-          {% else %}<button name="present" value="yes">Marcar asistencia</button>{% endif %}
-        </form>
+        {% url 'coach_attendance' booking.pk as action %}{% include "_attendance.html" with record=booking action=action %}
       {% endif %}
     </div>{% empty %}<p>Todavía no hay alumnos inscritos.</p>{% endfor %}
   </section>{% endif %}

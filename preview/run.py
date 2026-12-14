@@ -43,6 +43,10 @@ def seed():
                     "change_series",
                     "view_service",
                     "view_availability",
+                    "view_penalty",
+                    "change_penalty",
+                    "view_policy",
+                    "change_policy",
                 ],
             )
         )

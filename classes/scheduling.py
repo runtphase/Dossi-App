@@ -7,7 +7,7 @@ from django.db import transaction
 from django.db.models import Count, Q
 from django.utils import timezone
 from django.utils.formats import date_format
-from .models import Appointment, Booking, Lesson, Policy, Wallet, WaitlistEntry
+from .models import Appointment, Booking, Lesson, Penalty, Policy, Wallet, WaitlistEntry
 
 
 def when(moment):
@@ -97,17 +97,18 @@ def promote_waitlist(lesson):
     if lesson.cancelled or lesson.starts <= timezone.now():
         return []
     promoted = []
+    policy = Policy.current()
     free = lesson.capacity - active_count(lesson)
     for entry in lesson.waitlist.select_related("user"):
         if free < 1:
             break
         wallet, _ = Wallet.objects.get_or_create(user=entry.user)
-        if wallet.credits < 1:
+        if wallet.credits < 1 or blocked_until(entry.user, policy):
             continue
         Booking.objects.update_or_create(
             user=entry.user,
             lesson=lesson,
-            defaults={"active": True, "attended": False},
+            defaults=new_booking(lesson.starts, policy),
         )
         wallet.credits -= 1
         wallet.save(update_fields=["credits"])
@@ -165,6 +166,8 @@ def notify_change(lesson, before):
     ]
     if not changed or lesson.cancelled:
         return
+    if before.starts != lesson.starts:
+        lesson.bookings.filter(active=True).update(reminded_at=None)
     for booking in lesson.bookings.filter(active=True).select_related("user"):
         notify(
             booking.user,
@@ -291,3 +294,181 @@ def lessons_with_places(queryset):
     for lesson in lessons:
         lesson.free = max(lesson.capacity - lesson.used, 0)
     return lessons
+
+
+def reminder_mark(starts, policy, now=None):
+    """Si la sesión empieza dentro del plazo del recordatorio, la confirmación
+    ya cumple esa función y no se envía otro aviso."""
+    now = now or timezone.now()
+    hours = policy.reminder_hours
+    return now if hours and starts - now <= timedelta(hours=hours) else None
+
+
+def new_booking(starts, policy):
+    return {
+        "active": True,
+        "attended": False,
+        "no_show": False,
+        "reminded_at": reminder_mark(starts, policy),
+    }
+
+
+def send_reminders(now=None):
+    """Envía los recordatorios pendientes. Es idempotente: cada reserva o cita se
+    marca al enviarse y un cambio de horario vuelve a dejarla pendiente."""
+    now = now or timezone.now()
+    policy = Policy.current()
+    if not policy.reminder_hours:
+        return 0
+    horizon = now + timedelta(hours=policy.reminder_hours)
+    sent = 0
+    bookings = Booking.objects.filter(
+        active=True,
+        reminded_at__isnull=True,
+        lesson__cancelled=False,
+        lesson__starts__gt=now,
+        lesson__starts__lte=horizon,
+    ).values_list("pk", flat=True)
+    for pk in list(bookings):
+        with transaction.atomic():
+            booking = (
+                Booking.objects.select_related("lesson", "user")
+                .filter(pk=pk, active=True, reminded_at__isnull=True)
+                .first()
+            )
+            if booking is None:
+                continue
+            booking.reminded_at = now
+            booking.save(update_fields=["reminded_at"])
+            lesson = booking.lesson
+            link = f"\nEnlace para unirte en línea: {lesson.online_url}" if lesson.online_url else ""
+            notify(
+                booking.user,
+                "Recordatorio de tu clase",
+                f"Te esperamos en {lesson.title} el {when(lesson.starts)} con "
+                f"{lesson.coach} en {lesson.room}.{link}\n\n"
+                f"{cancel_terms(policy.class_cancel_hours, 1, policy)}",
+            )
+            sent += 1
+    appointments = Appointment.objects.filter(
+        active=True, reminded_at__isnull=True, starts__gt=now, starts__lte=horizon
+    ).values_list("pk", flat=True)
+    for pk in list(appointments):
+        with transaction.atomic():
+            appt = (
+                Appointment.objects.select_related("service", "staff", "user")
+                .filter(pk=pk, active=True, reminded_at__isnull=True)
+                .first()
+            )
+            if appt is None:
+                continue
+            appt.reminded_at = now
+            appt.save(update_fields=["reminded_at"])
+            coach = appt.staff.get_full_name() or appt.staff.get_username()
+            notify(
+                appt.user,
+                "Recordatorio de tu cita",
+                f"Te esperamos en {appt.service.name} el {when(appt.starts)} con "
+                f"{coach}.\n\n"
+                f"{cancel_terms(policy.appointment_cancel_hours, appt.credits, policy)}",
+            )
+            sent += 1
+    return sent
+
+
+def cancel_terms(hours, credits, policy):
+    text = (
+        f"Si no puedes asistir, cancela con al menos {hours} horas de anticipación "
+        f"para recuperar {'tu crédito' if credits == 1 else 'tus créditos'}."
+    )
+    if policy.no_show_credits:
+        text += (
+            f" Si no te presentas sin cancelar se descuentan {policy.no_show_credits} "
+            "crédito(s) adicionales."
+        )
+    return text
+
+
+def blocked_until(user, policy=None, now=None):
+    """Fecha hasta la que el alumno no puede reservar por inasistencias, o None."""
+    policy = policy or Policy.current()
+    if not policy.no_show_limit:
+        return None
+    now = now or timezone.now()
+    recent = list(
+        Penalty.objects.filter(
+            user=user,
+            waived=False,
+            created__gte=now - timedelta(days=policy.no_show_window_days),
+        ).values_list("created", flat=True)
+    )
+    if len(recent) < policy.no_show_limit:
+        return None
+    until = max(recent) + timedelta(days=policy.no_show_block_days)
+    return until if until > now else None
+
+
+STATES = {"asistio", "falta", "pendiente"}
+
+
+def attendance_state(record):
+    if record.no_show:
+        return "falta"
+    return "asistio" if record.attended else "pendiente"
+
+
+@transaction.atomic
+def set_attendance(record, state, actor):
+    """Marca asistencia, inasistencia o la deja pendiente en una reserva o cita.
+
+    Al marcar inasistencia se registra la penalización y se descuentan los
+    créditos que fije el estudio. Al deshacerla se condona y se devuelven.
+    """
+    if state not in STATES or state == attendance_state(record):
+        return
+    policy = Policy.current()
+    kind = "booking" if isinstance(record, Booking) else "appointment"
+    if record.no_show:
+        for penalty in Penalty.objects.filter(waived=False, **{kind: record}):
+            waive(penalty, actor)
+    record.attended = state == "asistio"
+    record.no_show = state == "falta"
+    record.save(update_fields=["attended", "no_show"])
+    if not record.no_show:
+        return
+    wallet, _ = Wallet.objects.get_or_create(user=record.user)
+    charged = min(policy.no_show_credits, wallet.credits)
+    if charged:
+        wallet.credits -= charged
+        wallet.save(update_fields=["credits"])
+    Penalty.objects.create(
+        user=record.user, credits=charged, created_by=actor, **{kind: record}
+    )
+    session = (
+        f"{record.lesson.title} del {when(record.lesson.starts)}"
+        if kind == "booking"
+        else f"{record.service.name} del {when(record.starts)}"
+    )
+    body = f"Registramos que no asististe a {session}."
+    if charged:
+        body += f" Se descontaron {charged} crédito(s) de tu saldo."
+    until = blocked_until(record.user, policy)
+    if until:
+        body += (
+            f" Acumulaste {policy.no_show_limit} inasistencias y no podrás reservar "
+            f"hasta el {when(until)}."
+        )
+    notify(record.user, "Inasistencia registrada", body + " Si es un error, contacta con recepción.")
+
+
+@transaction.atomic
+def waive(penalty, actor):
+    if penalty.waived:
+        return
+    penalty.waived = True
+    penalty.waived_by = actor
+    penalty.save(update_fields=["waived", "waived_by"])
+    if penalty.credits:
+        wallet, _ = Wallet.objects.get_or_create(user=penalty.user)
+        wallet.credits += penalty.credits
+        wallet.save(update_fields=["credits"])

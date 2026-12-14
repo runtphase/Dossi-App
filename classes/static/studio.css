@@ -427,3 +427,29 @@ h3 {
 .embedded main {
   padding: 20px;
 }
+.attendance {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 0 auto;
+  flex-wrap: wrap;
+}
+.attendance button {
+  padding: 8px 14px;
+  font-size: 14px;
+}
+.tag {
+  font-size: 13px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #e6ebe2;
+  color: #33452f;
+}
+.tag.warn {
+  background: #f6e4dc;
+  color: #7a3218;
+}
+.notice.warn {
+  background: #f9ece6;
+  border-color: #efcfc1;
+}
