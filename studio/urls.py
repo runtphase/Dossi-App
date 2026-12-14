@@ -1,7 +1,7 @@
 from django.contrib import admin
 from django.contrib.auth.views import LoginView, LogoutView
 from django.urls import path
-from classes import team, views
+from classes import crm, team, views
 
 urlpatterns = [
     path("coach/", team.coach_dashboard, name="coach"),
@@ -12,6 +12,23 @@ urlpatterns = [
         name="coach_appointment_attendance",
     ),
     path("equipo/", team.dashboard, name="team"),
+    path("equipo/alumnos/", crm.students, name="students"),
+    path("equipo/alumnos/<int:pk>/", crm.student, name="student"),
+    path("equipo/alumnos/<int:pk>/ficha/", crm.update_profile, name="student_profile"),
+    path("equipo/alumnos/<int:pk>/notas/", crm.add_note, name="student_note"),
+    path("equipo/alumnos/<int:pk>/inscribir/", crm.enroll, name="student_enroll"),
+    path("equipo/alumnos/<int:pk>/citas/", crm.schedule_appointment, name="student_appointment"),
+    path("equipo/alumnos/<int:pk>/creditos/", crm.adjust_credits, name="student_credits"),
+    path(
+        "equipo/alumnos/<int:pk>/reservas/<int:booking>/cancelar/",
+        crm.cancel_student_booking,
+        name="student_cancel_booking",
+    ),
+    path(
+        "equipo/alumnos/<int:pk>/citas/<int:appointment>/cancelar/",
+        crm.cancel_student_appointment,
+        name="student_cancel_appointment",
+    ),
     path("equipo/asistencia/<int:pk>/", team.attendance, name="attendance"),
     path(
         "equipo/citas/<int:pk>/asistencia/",

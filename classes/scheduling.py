@@ -8,7 +8,7 @@ from django.db.models import Count, Q
 from django.utils import timezone
 from django.utils.formats import date_format
 from . import credits
-from .models import Appointment, Booking, Lesson, Penalty, Policy, Wallet, WaitlistEntry
+from .models import Appointment, Booking, Lesson, Penalty, Policy, Wallet
 
 
 def when(moment):

@@ -17,6 +17,7 @@ from .models import (
     Policy,
     Series,
     Service,
+    Tag,
     Wallet,
     WaitlistEntry,
 )
@@ -436,3 +437,8 @@ class CreditMovementAdmin(admin.ModelAdmin):
 
     def has_delete_permission(self, request, obj=None):
         return False
+
+
+@admin.register(Tag)
+class TagAdmin(admin.ModelAdmin):
+    search_fields = ("name",)

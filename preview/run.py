@@ -14,7 +14,9 @@ def seed():
     from django.utils import timezone
     from datetime import time
     from classes.credits import move
-    from classes.models import Availability, Booking, Lesson, Service, Wallet
+    from classes.models import (
+        Availability, Booking, Lesson, Service, StaffNote, StudentProfile, Tag, Wallet,
+    )
 
     call_command("migrate", interactive=False)
     call_command("demo")
@@ -48,6 +50,12 @@ def seed():
                     "change_penalty",
                     "view_policy",
                     "change_policy",
+                    "view_studentprofile",
+                    "change_studentprofile",
+                    "add_staffnote",
+                    "view_tag",
+                    "add_tag",
+                    "change_tag",
                 ],
             )
         )
@@ -62,6 +70,16 @@ def seed():
             if not Wallet.objects.filter(user=student).exists():
                 move(student, 3, "apertura", "Saldo de muestra")
             Booking.objects.get_or_create(user=student, lesson=first)
+        profile, _ = StudentProfile.objects.get_or_create(
+            user=users.get(username="paula"),
+            defaults={"phone": "+52 55 1234 5678", "observations": "Lesión lumbar leve: evitar flexión profunda."},
+        )
+        profile.tags.add(Tag.objects.get_or_create(name="Mañanas")[0])
+        StaffNote.objects.get_or_create(
+            student=profile.user,
+            text="Prefiere el reformer junto a la ventana.",
+            defaults={"author": reception, "for_coach": True},
+        )
         service, _ = Service.objects.get_or_create(
             name="Sesión privada de reformer",
             defaults={

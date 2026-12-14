@@ -407,3 +407,70 @@ class CreditMovement(models.Model):
         if self.appointment_id:
             return str(self.appointment)
         return self.reason
+
+
+class Tag(models.Model):
+    name = models.CharField("Etiqueta", max_length=40, unique=True)
+
+    class Meta:
+        ordering = ["name"]
+        verbose_name = "etiqueta"
+
+    def __str__(self):
+        return self.name
+
+
+class StudentProfile(models.Model):
+    """Datos de contacto y seguimiento del alumno en el CRM del estudio."""
+
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL,
+        verbose_name="Alumno",
+        on_delete=models.CASCADE,
+        related_name="profile",
+    )
+    phone = models.CharField("Teléfono", max_length=30, blank=True)
+    emergency_contact = models.CharField(
+        "Contacto de emergencia", max_length=120, blank=True
+    )
+    observations = models.TextField(
+        "Observaciones para el coach",
+        blank=True,
+        help_text="Lesiones, embarazo, ajustes o cuidados que el coach debe conocer.",
+    )
+    tags = models.ManyToManyField(Tag, verbose_name="Etiquetas", blank=True)
+    created = models.DateTimeField("Alta", default=timezone.now)
+
+    class Meta:
+        verbose_name = "ficha de alumno"
+        verbose_name_plural = "fichas de alumnos"
+
+    def __str__(self):
+        return self.user.get_full_name() or self.user.get_username()
+
+
+class StaffNote(models.Model):
+    student = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        verbose_name="Alumno",
+        on_delete=models.CASCADE,
+        related_name="staff_notes",
+    )
+    author = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        verbose_name="Autor",
+        null=True,
+        on_delete=models.SET_NULL,
+        related_name="+",
+    )
+    text = models.TextField("Nota")
+    for_coach = models.BooleanField(
+        "Visible para los coaches", default=False,
+        help_text="Los coaches la ven en la lista de su clase.",
+    )
+    created = models.DateTimeField("Fecha", default=timezone.now)
+
+    class Meta:
+        ordering = ["-created", "-pk"]
+        verbose_name = "nota interna"
+        verbose_name_plural = "notas internas"

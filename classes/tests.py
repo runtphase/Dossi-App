@@ -101,7 +101,7 @@ class ReservationFlow(TestCase):
         self.assertTrue(booking.attended)
 
 
-from datetime import date, datetime, time
+from datetime import datetime, time
 from django.contrib.auth.models import Permission
 from django.core import mail
 from .models import Appointment, Availability, Policy, Series, Service, WaitlistEntry
@@ -566,3 +566,112 @@ class CreditLedger(TestCase):
         with self.assertRaises(ledger.InsufficientCredits):
             ledger.move(self.student, -4, "ajuste", "x")
         self.assertEqual(Wallet.objects.get(user=self.student).credits, 3)
+
+
+from .models import StaffNote, StudentProfile, Tag
+
+
+class StudioCRM(TestCase):
+    def setUp(self):
+        users = get_user_model().objects
+        self.desk = users.create_user("desk", is_staff=True)
+        self.desk.user_permissions.set(Permission.objects.filter(codename__in=[
+            "view_studentprofile", "change_studentprofile", "add_staffnote",
+            "change_booking", "change_appointment", "change_wallet", "view_booking",
+        ]))
+        self.student = users.create_user(
+            "paula", first_name="Paula", last_name="Ríos", email="paula@example.com"
+        )
+        ledger.move(self.student, 2, "ajuste", "Alta")
+        self.coach = users.create_user("ana", first_name="Ana")
+        self.lesson = Lesson.objects.create(
+            title="Reformer", coach="Ana", coach_account=self.coach, room="Sala 1",
+            capacity=1, mode="reformer", starts=timezone.now() + timedelta(days=1),
+        )
+        self.base = f"/equipo/alumnos/{self.student.pk}/"
+        self.client.force_login(self.desk)
+
+    def test_permissions(self):
+        self.client.force_login(self.student)
+        self.assertEqual(self.client.get("/equipo/alumnos/").status_code, 302)
+        plain_staff = get_user_model().objects.create_user("x", is_staff=True)
+        self.client.force_login(plain_staff)
+        self.assertEqual(self.client.get("/equipo/alumnos/").status_code, 403)
+        self.assertEqual(self.client.post(self.base + "creditos/", {"delta": 5, "reason": "x"}).status_code, 403)
+
+    def test_search_and_profile(self):
+        self.assertContains(self.client.get("/equipo/alumnos/?q=ríos"), "Paula Ríos")
+        self.assertNotContains(self.client.get("/equipo/alumnos/?q=zzz"), "Paula Ríos")
+        vip = Tag.objects.create(name="Mañanas")
+        self.client.post(self.base + "ficha/", {
+            "first_name": "Paula", "last_name": "Ríos", "email": "nuevo@example.com",
+            "phone": "+52 55 1234", "emergency_contact": "", "tags": [vip.pk],
+            "observations": "Lesión lumbar", "new_tags": "Prenatal, VIP",
+        })
+        profile = StudentProfile.objects.get(user=self.student)
+        self.assertEqual(profile.phone, "+52 55 1234")
+        self.assertEqual(sorted(profile.tags.values_list("name", flat=True)),
+                         ["Mañanas", "Prenatal", "VIP"])
+        self.student.refresh_from_db()
+        self.assertEqual(self.student.email, "nuevo@example.com")
+        self.assertContains(self.client.get(f"/equipo/alumnos/?etiqueta={vip.pk}"), "Paula")
+        self.assertContains(self.client.get("/equipo/alumnos/?q=1234"), "Paula")
+
+    def test_notes_reach_the_coach_only_when_marked(self):
+        StudentProfile.objects.create(user=self.student, observations="Lesión lumbar")
+        self.client.post(self.base + "notas/", {"text": "Prefiere máquina 3", "for_coach": "on"})
+        self.client.post(self.base + "notas/", {"text": "Debe el pago de enero"})
+        self.assertEqual(StaffNote.objects.filter(author=self.desk).count(), 2)
+        self.assertContains(self.client.get(self.base), "Debe el pago de enero")
+        Booking.objects.create(lesson=self.lesson, user=self.student)
+        self.client.force_login(self.coach)
+        page = self.client.get(f"/coach/?clase={self.lesson.pk}")
+        self.assertContains(page, "Prefiere máquina 3")
+        self.assertContains(page, "Lesión lumbar")
+        self.assertNotContains(page, "Debe el pago de enero")
+
+    def test_enroll_uses_same_inventory(self):
+        Policy.objects.update_or_create(pk=1, defaults={"booking_opens_days": 1})
+        far = Lesson.objects.create(
+            title="Mat", coach="Luis", room="Sala 2", capacity=1, mode="mat",
+            starts=timezone.now() + timedelta(days=5),
+        )
+        with self.captureOnCommitCallbacks(execute=True):
+            self.client.post(self.base + "inscribir/", {"clase": far.pk})
+        self.assertTrue(Booking.objects.filter(user=self.student, lesson=far, active=True).exists())
+        self.assertIn("Recepción te inscribió", mail.outbox[-1].body)
+        movement = CreditMovement.objects.filter(user=self.student).latest("pk")
+        self.assertEqual((movement.delta, movement.actor), (-1, self.desk))
+        other = get_user_model().objects.create_user("leo")
+        ledger.move(other, 1, "ajuste", "Alta")
+        self.client.force_login(other)
+        self.client.post(f"/clases/{far.pk}/reservar/")
+        self.assertFalse(Booking.objects.filter(user=other).exists())
+
+    def test_reception_cancels_with_or_without_refund(self):
+        self.client.post(self.base + "inscribir/", {"clase": self.lesson.pk})
+        booking = Booking.objects.get()
+        self.client.post(self.base + f"reservas/{booking.pk}/cancelar/", {})
+        self.assertEqual(ledger.balance(self.student), 1)
+        self.client.post(self.base + "inscribir/", {"clase": self.lesson.pk})
+        self.client.post(self.base + f"reservas/{booking.pk}/cancelar/", {"devolver": "on"})
+        self.assertEqual(ledger.balance(self.student), 1)
+        self.assertFalse(Booking.objects.get().active)
+
+    def test_schedule_appointment_and_adjust_credits(self):
+        day = timezone.localdate() + timedelta(days=2)
+        Availability.objects.create(staff=self.coach, weekday=day.weekday(), start=time(9), end=time(10))
+        service = Service.objects.create(name="Privada", minutes=60, credits=2)
+        service.staff.add(self.coach)
+        page = self.client.get(self.base)
+        self.assertContains(page, "Privada con Ana")
+        value = f"{service.pk}|{self.coach.pk}|{at(day, 9).isoformat()}"
+        self.client.post(self.base + "citas/", {"horario": value})
+        self.assertEqual(Appointment.objects.get().user, self.student)
+        self.assertEqual(ledger.balance(self.student), 0)
+        self.client.post(self.base + "creditos/", {"delta": 3, "reason": ""})
+        self.assertEqual(ledger.balance(self.student), 0)
+        self.client.post(self.base + "creditos/", {"delta": 3, "reason": "Paquete"})
+        self.assertEqual(ledger.balance(self.student), 3)
+        self.client.post(self.base + "creditos/", {"delta": -9, "reason": "Error"})
+        self.assertEqual(ledger.balance(self.student), 3)

@@ -23,14 +23,18 @@ from .models import (
     Wallet,
     WaitlistEntry,
 )
-from . import credits
+from .booking import (
+    BookingError,
+    book_appointment,
+    book_lesson,
+    cancel_appointment as cancel_appointment_record,
+    cancel_booking,
+    staff_name,
+)
 from .scheduling import (
     blocked_until,
     free_slots,
-    new_booking,
     lessons_with_places,
-    notify,
-    promote_waitlist,
     when,
     window,
     window_state,
@@ -185,40 +189,15 @@ def signup(request):
 @transaction.atomic
 def reserve(request, pk):
     lesson = get_object_or_404(Lesson, pk=pk, cancelled=False)
-    wallet, _ = Wallet.objects.get_or_create(user=request.user)
-    previous = lesson.bookings.filter(user=request.user).first()
-    if previous and previous.active:
+    if lesson.bookings.filter(user=request.user, active=True).exists():
         return redirect("mine")
-    policy = Policy.current()
-    blocked = blocked_until(request.user, policy)
-    if blocked:
-        messages.error(request, blocked_message(blocked))
-    elif window_state(lesson.starts, policy) != "abierta":
-        messages.error(request, "La reserva de esta clase no está abierta.")
-    elif lesson.bookings.filter(active=True).count() >= lesson.capacity:
-        messages.error(request, "La clase está completa. Puedes unirte a la lista de espera.")
-    elif wallet.credits < 1:
-        messages.error(
-            request,
-            "Necesitas un crédito. Contacta con recepción para cargar tu saldo.",
-        )
-    else:
-        booking, _ = Booking.objects.update_or_create(
-            user=request.user,
-            lesson=lesson,
-            defaults=new_booking(lesson.starts, policy),
-        )
-        lesson.waitlist.filter(user=request.user).delete()
-        credits.move(request.user, -1, "reserva", actor=request.user, booking=booking)
-        notify(
-            request.user,
-            "Reserva confirmada",
-            f"Reservaste {lesson.title} el {when(lesson.starts)} con {lesson.coach} "
-            f"en {lesson.room}.",
-        )
-        messages.success(request, "Reserva confirmada.")
-        return redirect("mine")
-    return redirect("detail", pk=pk)
+    try:
+        book_lesson(request.user, lesson, request.user)
+    except BookingError as error:
+        messages.error(request, str(error))
+        return redirect("detail", pk=pk)
+    messages.success(request, "Reserva confirmada.")
+    return redirect("mine")
 
 
 def blocked_message(until):
@@ -319,27 +298,16 @@ def mine(request):
 def cancel(request, pk):
     booking = get_object_or_404(Booking, pk=pk, user=request.user)
     if booking.active:
-        lesson = booking.lesson
-        if lesson.starts <= timezone.now():
-            messages.error(request, "La clase ya comenzó.")
+        try:
+            refunded = cancel_booking(booking, request.user)
+        except BookingError as error:
+            messages.error(request, str(error))
             return redirect("mine")
-        hours = Policy.current().class_cancel_hours
-        timely = lesson.starts - timezone.now() >= timedelta(hours=hours)
-        booking.active = False
-        booking.save(update_fields=["active"])
-        if timely:
-            credits.move(
-                request.user, 1, "devolucion", "Cancelación a tiempo",
-                actor=request.user, booking=booking,
-            )
-        promote_waitlist(lesson)
         messages.success(
             request,
-            (
-                "Reserva cancelada. Crédito devuelto."
-                if timely
-                else "Reserva cancelada fuera de plazo. Crédito consumido."
-            ),
+            "Reserva cancelada. Crédito devuelto."
+            if refunded
+            else "Reserva cancelada fuera de plazo. Crédito consumido.",
         )
     return redirect("mine")
 
@@ -350,10 +318,6 @@ def services(request):
         "services.html",
         {"services": Service.objects.filter(active=True).prefetch_related("staff")},
     )
-
-
-def staff_name(user):
-    return user.get_full_name() or user.get_username()
 
 
 def book_service(request, pk):
@@ -408,44 +372,11 @@ def reserve_appointment(request, pk):
         messages.error(request, "Elige un coach y un horario disponibles.")
         return redirect("book_service", pk=pk)
     back = f"{reverse('book_service', args=[pk])}?coach={staff.pk}&dia={timezone.localdate(starts).isoformat()}"
-    policy = Policy.current()
-    blocked = blocked_until(request.user, policy)
-    if blocked:
-        messages.error(request, blocked_message(blocked))
+    try:
+        appointment = book_appointment(request.user, service, staff, starts, request.user)
+    except BookingError as error:
+        messages.error(request, str(error))
         return redirect(back)
-    if starts not in free_slots(service, staff, timezone.localdate(starts), policy):
-        messages.error(request, "Ese horario ya no está disponible.")
-        return redirect(back)
-    wallet, _ = Wallet.objects.get_or_create(user=request.user)
-    if wallet.credits < service.credits:
-        messages.error(
-            request,
-            f"Necesitas {service.credits} crédito(s). Contacta con recepción para "
-            "cargar tu saldo.",
-        )
-        return redirect(back)
-    appointment = Appointment.objects.create(
-        service=service,
-        staff=staff,
-        user=request.user,
-        starts=starts,
-        minutes=service.minutes,
-        credits=service.credits,
-        reminded_at=new_booking(starts, policy)["reminded_at"],
-    )
-    credits.move(
-        request.user, -service.credits, "cita", actor=request.user, appointment=appointment
-    )
-    notify(
-        request.user,
-        "Cita confirmada",
-        f"Agendaste {service.name} con {staff_name(staff)} el {when(starts)}.",
-    )
-    notify(
-        staff,
-        "Nueva cita",
-        f"{staff_name(request.user)} agendó {service.name} el {when(starts)}.",
-    )
     messages.success(request, "Cita confirmada.")
     return redirect(f"{reverse('mine')}#cita-{appointment.pk}")
 
@@ -456,28 +387,15 @@ def reserve_appointment(request, pk):
 def cancel_appointment(request, pk):
     appointment = get_object_or_404(Appointment, pk=pk, user=request.user)
     if appointment.active:
-        if appointment.starts <= timezone.now():
-            messages.error(request, "La cita ya comenzó.")
+        try:
+            refunded = cancel_appointment_record(appointment, request.user)
+        except BookingError as error:
+            messages.error(request, str(error))
             return redirect("mine")
-        hours = Policy.current().appointment_cancel_hours
-        timely = appointment.starts - timezone.now() >= timedelta(hours=hours)
-        appointment.active = False
-        appointment.save(update_fields=["active"])
-        if timely:
-            credits.move(
-                request.user, appointment.credits, "devolucion_cita",
-                "Cancelación a tiempo", actor=request.user, appointment=appointment,
-            )
-        notify(
-            appointment.staff,
-            "Cita cancelada",
-            f"{staff_name(request.user)} canceló {appointment.service.name} del "
-            f"{when(appointment.starts)}.",
-        )
         messages.success(
             request,
             "Cita cancelada. Créditos devueltos."
-            if timely
+            if refunded
             else "Cita cancelada fuera de plazo. Créditos consumidos.",
         )
     return redirect("mine")

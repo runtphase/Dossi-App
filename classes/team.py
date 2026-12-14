@@ -10,6 +10,7 @@ from django.views.decorators.http import require_POST
 from datetime import date, timedelta
 from django.urls import reverse
 from .models import Appointment, Booking, Lesson
+from .crm import attach_coach_info
 from .scheduling import set_attendance
 
 RECEPTION_DAYS = 14
@@ -39,9 +40,10 @@ def coach_dashboard(request):
     if class_id is not None and not class_id.isdecimal():
         raise Http404
     selected = get_object_or_404(lessons, pk=class_id) if class_id else lessons.first()
-    attendees = (
+    attendees = attach_coach_info(
         selected.bookings.filter(active=True).select_related("user") if selected else []
     )
+    appointments = attach_coach_info(appointments)
     return render(
         request,
         "coach.html",
