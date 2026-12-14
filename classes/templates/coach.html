@@ -11,6 +11,21 @@
         <div>{{ l.title }}<small>{{ l.room }} · {{ l.minutes }} min</small></div>
       </a>
     {% empty %}<p class="empty">Aún no tienes próximas clases asignadas.</p>{% endfor %}
+    <h2 class="spaced">Citas</h2>
+    {% now "Y-m-d" as today %}
+    {% for a in appointments %}
+      <div class="row">
+        <strong>{{ a.starts|date:"d/m" }}<small>{{ a.starts|time:"H:i" }}</small></strong>
+        <div>{{ a.service.name }}<small>{{ a.user.get_full_name|default:a.user.username }} · {{ a.minutes }} min</small></div>
+        {% if a.starts|date:"Y-m-d" == today %}
+          <form method="post" action="{% url 'coach_appointment_attendance' a.pk %}">{% csrf_token %}
+            {% if a.attended %}<button name="present" value="no">Quitar asistencia</button>
+            {% else %}<button name="present" value="yes">Marcar asistencia</button>{% endif %}
+          </form>
+        {% endif %}
+      </div>
+    {% empty %}<p class="empty">No tienes citas agendadas.</p>{% endfor %}
+    {% if availability %}<p class="muted">Tu disponibilidad para citas: {% for b in availability %}{{ b }}{% if not forloop.last %} · {% endif %}{% endfor %}. Recepción la actualiza.</p>{% endif %}
   </section>
   {% if selected %}<section class="card">
     <small>{{ selected.starts|date:"l j · H:i" }} · {{ selected.room }}</small>

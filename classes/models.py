@@ -1,5 +1,7 @@
+from datetime import timedelta
 from django.conf import settings
 from django.db import models
+from django.core.exceptions import ValidationError
 from django.core.validators import MinValueValidator
 
 
@@ -24,6 +26,21 @@ class Lesson(models.Model):
     capacity = models.PositiveIntegerField(
         "Plazas disponibles en sala", validators=[MinValueValidator(1)]
     )
+    online_url = models.URLField("Enlace de la sesión en línea", blank=True)
+    series = models.ForeignKey(
+        "Series",
+        verbose_name="Serie",
+        blank=True,
+        null=True,
+        on_delete=models.SET_NULL,
+        related_name="lessons",
+    )
+    custom = models.BooleanField(
+        "Modificada solo en esta fecha",
+        default=False,
+        help_text="Los cambios de la serie ya no se aplican a esta fecha.",
+    )
+    cancelled = models.BooleanField("Cancelada por el estudio", default=False)
 
     class Meta:
         ordering = ["starts"]
@@ -31,6 +48,10 @@ class Lesson(models.Model):
 
     def __str__(self):
         return self.title
+
+    @property
+    def ends(self):
+        return self.starts + timedelta(minutes=self.minutes)
 
 
 class Wallet(models.Model):
@@ -57,3 +78,195 @@ class Booking(models.Model):
             models.UniqueConstraint(fields=["user", "lesson"], name="one_booking")
         ]
         verbose_name = "reserva"
+
+
+class Policy(models.Model):
+    """Reglas de reserva del estudio. Hay un único registro."""
+
+    booking_opens_days = models.PositiveIntegerField(
+        "Días de antelación con que abre la reserva",
+        default=14,
+        validators=[MinValueValidator(1)],
+    )
+    booking_closes_minutes = models.PositiveIntegerField(
+        "Minutos antes del inicio en que cierra la reserva", default=0
+    )
+    class_cancel_hours = models.PositiveIntegerField(
+        "Horas mínimas para cancelar una clase sin perder el crédito", default=6
+    )
+    appointment_cancel_hours = models.PositiveIntegerField(
+        "Horas mínimas para cancelar una cita sin perder los créditos", default=24
+    )
+    waitlist_size = models.PositiveIntegerField(
+        "Lugares en lista de espera por clase (0 la desactiva)", default=5
+    )
+    slot_minutes = models.PositiveIntegerField(
+        "Intervalo entre horarios de citas en minutos",
+        default=30,
+        validators=[MinValueValidator(5)],
+    )
+
+    class Meta:
+        verbose_name = verbose_name_plural = "reglas de reserva"
+
+    def __str__(self):
+        return "Reglas de reserva"
+
+    def save(self, *args, **kwargs):
+        self.pk = 1
+        super().save(*args, **kwargs)
+
+    @classmethod
+    def current(cls):
+        return cls.objects.get_or_create(pk=1)[0]
+
+
+WEEKDAYS = [
+    (0, "Lunes"),
+    (1, "Martes"),
+    (2, "Miércoles"),
+    (3, "Jueves"),
+    (4, "Viernes"),
+    (5, "Sábado"),
+    (6, "Domingo"),
+]
+
+
+class Series(models.Model):
+    """Clase semanal recurrente. Genera una clase por cada fecha."""
+
+    title = models.CharField("Clase", max_length=100)
+    mode = models.CharField("Modalidad", max_length=10, choices=Lesson.MODES)
+    coach = models.CharField("Coach", max_length=100)
+    coach_account = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        verbose_name="Cuenta del coach",
+        blank=True,
+        null=True,
+        on_delete=models.SET_NULL,
+        related_name="+",
+    )
+    room = models.CharField("Sala", max_length=60)
+    weekdays = models.CharField("Días", max_length=20)
+    time = models.TimeField("Hora de inicio")
+    minutes = models.PositiveIntegerField(
+        "Duración en minutos", default=50, validators=[MinValueValidator(1)]
+    )
+    capacity = models.PositiveIntegerField(
+        "Plazas disponibles en sala", validators=[MinValueValidator(1)]
+    )
+    online_url = models.URLField("Enlace de la sesión en línea", blank=True)
+    first_day = models.DateField("Desde")
+    last_day = models.DateField("Hasta")
+
+    class Meta:
+        verbose_name = "clase recurrente"
+        verbose_name_plural = "clases recurrentes"
+
+    def __str__(self):
+        return f"{self.title} · {self.days_label()} {self.time:%H:%M}"
+
+    def day_numbers(self):
+        return sorted({int(d) for d in self.weekdays.split(",") if d.strip()})
+
+    def days_label(self):
+        names = dict(WEEKDAYS)
+        return ", ".join(names[d][:3] for d in self.day_numbers())
+
+
+class WaitlistEntry(models.Model):
+    lesson = models.ForeignKey(Lesson, on_delete=models.CASCADE, related_name="waitlist")
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    created = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["created", "pk"]
+        constraints = [
+            models.UniqueConstraint(fields=["user", "lesson"], name="one_waitlist")
+        ]
+        verbose_name = "lugar en lista de espera"
+        verbose_name_plural = "lista de espera"
+
+
+class Service(models.Model):
+    """Sesión individual que el alumno agenda según la disponibilidad del coach."""
+
+    name = models.CharField("Servicio", max_length=100)
+    description = models.TextField("Descripción", blank=True)
+    minutes = models.PositiveIntegerField(
+        "Duración en minutos", default=50, validators=[MinValueValidator(5)]
+    )
+    credits = models.PositiveIntegerField(
+        "Créditos por cita", default=1, validators=[MinValueValidator(1)]
+    )
+    room = models.CharField("Sala", max_length=60, blank=True)
+    staff = models.ManyToManyField(
+        settings.AUTH_USER_MODEL, verbose_name="Coaches", related_name="services"
+    )
+    active = models.BooleanField("Publicado", default=True)
+
+    class Meta:
+        ordering = ["name"]
+        verbose_name = "servicio de citas"
+        verbose_name_plural = "servicios de citas"
+
+    def __str__(self):
+        return self.name
+
+
+class Availability(models.Model):
+    staff = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        verbose_name="Coach",
+        on_delete=models.CASCADE,
+        related_name="availability",
+    )
+    weekday = models.PositiveSmallIntegerField("Día", choices=WEEKDAYS)
+    start = models.TimeField("Desde")
+    end = models.TimeField("Hasta")
+
+    class Meta:
+        ordering = ["staff", "weekday", "start"]
+        verbose_name = "disponibilidad"
+        verbose_name_plural = "disponibilidad de coaches"
+
+    def __str__(self):
+        return f"{self.get_weekday_display()} {self.start:%H:%M}–{self.end:%H:%M}"
+
+    def clean(self):
+        if self.start and self.end and self.end <= self.start:
+            raise ValidationError("La hora final debe ser posterior a la inicial.")
+
+
+class Appointment(models.Model):
+    service = models.ForeignKey(
+        Service, on_delete=models.PROTECT, related_name="appointments"
+    )
+    staff = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        verbose_name="Coach",
+        on_delete=models.PROTECT,
+        related_name="appointments_given",
+    )
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        verbose_name="Alumno",
+        on_delete=models.PROTECT,
+        related_name="appointments",
+    )
+    starts = models.DateTimeField("Inicio")
+    minutes = models.PositiveIntegerField("Duración en minutos")
+    credits = models.PositiveIntegerField("Créditos cobrados")
+    active = models.BooleanField("Activa", default=True)
+    attended = models.BooleanField("Asistió", default=False)
+
+    class Meta:
+        ordering = ["starts"]
+        verbose_name = "cita"
+
+    def __str__(self):
+        return f"{self.service} · {self.starts:%d/%m %H:%M}"
+
+    @property
+    def ends(self):
+        return self.starts + timedelta(minutes=self.minutes)

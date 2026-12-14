@@ -12,7 +12,8 @@ def seed():
     from django.core.management import call_command
     from django.db import transaction
     from django.utils import timezone
-    from classes.models import Booking, Lesson, Wallet
+    from datetime import time
+    from classes.models import Availability, Booking, Lesson, Service, Wallet
 
     call_command("migrate", interactive=False)
     call_command("demo")
@@ -35,6 +36,13 @@ def seed():
                     "change_wallet",
                     "view_booking",
                     "change_booking",
+                    "view_appointment",
+                    "change_appointment",
+                    "view_series",
+                    "add_series",
+                    "change_series",
+                    "view_service",
+                    "view_availability",
                 ],
             )
         )
@@ -48,6 +56,20 @@ def seed():
             )
             Wallet.objects.get_or_create(user=student, defaults={"credits": 3})
             Booking.objects.get_or_create(user=student, lesson=first)
+        service, _ = Service.objects.get_or_create(
+            name="Sesión privada de reformer",
+            defaults={
+                "minutes": 50,
+                "credits": 2,
+                "room": "Sala 2",
+                "description": "Trabajo individual con tu coach.",
+            },
+        )
+        service.staff.add(coach)
+        for weekday in range(5):
+            Availability.objects.get_or_create(
+                staff=coach, weekday=weekday, start=time(12), end=time(17)
+            )
 
 
 if __name__ == "__main__":

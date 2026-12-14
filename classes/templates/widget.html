@@ -1,0 +1,9 @@
+{% load static %}<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Agenda · {{ studio_name }}</title>
+<link rel="stylesheet" href="{% static 'studio.css' %}"></head>
+<body class="embedded"><main>
+<section class="intro"><div><p class="kicker">{{ studio_name }}</p><h2>{{ day|date:"l j F"|capfirst }}</h2></div></section>
+{% include "_schedule.html" %}
+{% for l in lessons %}<a class="row" href="{% url 'detail' l.pk %}" target="_blank" rel="noopener"><strong class="time">{{ l.starts|time:"H:i" }}</strong><div><strong>{{ l.title }}</strong><small>{{ l.coach }} · {{ l.minutes }} min</small></div><span class="places">{% if l.free %}Reservar · {{ l.free }} plazas{% else %}Lista de espera{% endif %}</span></a>{% empty %}<p class="empty">No hay clases disponibles este día.</p>{% endfor %}
+</main></body></html>

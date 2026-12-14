@@ -310,3 +310,120 @@ summary:focus-visible {
     height: 44px;
   }
 }
+.spaced {
+  margin-top: 40px;
+}
+.secondary {
+  background: none;
+  color: inherit;
+  border: 1px solid #a6a9a1;
+}
+.cta {
+  display: block;
+  margin-top: 24px;
+  text-decoration: none;
+}
+.cta small {
+  display: block;
+}
+.filters {
+  display: flex;
+  gap: 12px;
+  margin-bottom: 12px;
+  font-size: 14px;
+  color: #64665f;
+}
+.filters select,
+textarea {
+  font: inherit;
+  padding: 6px 8px;
+  border: 1px solid #c9cbc4;
+  border-radius: 7px;
+  background: white;
+  color: #20211f;
+}
+textarea {
+  width: 100%;
+  font-size: 13px;
+}
+.intro > .filters,
+.intro > .week {
+  flex-shrink: 0;
+}
+.intro {
+  flex-wrap: wrap;
+}
+.week .step {
+  background: none;
+  align-content: center;
+}
+.chips,
+.days,
+.slots {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 24px;
+}
+.days {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  padding-bottom: 6px;
+}
+.chips a,
+.days a {
+  text-decoration: none;
+  background: #fff;
+  border: 1px solid #e3e4dd;
+  border-radius: 999px;
+  padding: 8px 14px;
+  font-size: 14px;
+}
+.days a {
+  display: grid;
+  text-align: center;
+  border-radius: 12px;
+  min-width: 56px;
+  font-size: 18px;
+}
+.days small {
+  font-size: 11px;
+}
+.chips a[aria-current],
+.days a[aria-current] {
+  background: #242622;
+  color: #fff;
+  border-color: #242622;
+}
+.days a[aria-current] small {
+  color: #eee;
+}
+.slots {
+  margin: 0;
+}
+.slots form {
+  margin: 0;
+}
+.slot {
+  display: inline-block;
+  min-width: 76px;
+  text-align: center;
+  padding: 10px 14px;
+  background: #fff;
+  color: #20211f;
+  border: 1px solid #a6a9a1;
+  border-radius: 9px;
+  text-decoration: none;
+  font-variant-numeric: tabular-nums;
+}
+.slot:hover {
+  background: #242622;
+  color: #fff;
+}
+h3 {
+  font-weight: 500;
+  margin-top: 0;
+}
+.embedded main {
+  padding: 20px;
+}

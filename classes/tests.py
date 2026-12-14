@@ -99,3 +99,262 @@ class ReservationFlow(TestCase):
         self.client.post(f"/equipo/asistencia/{booking.pk}/", {"present": "yes"})
         booking.refresh_from_db()
         self.assertTrue(booking.attended)
+
+
+from datetime import date, datetime, time
+from django.contrib.auth.models import Permission
+from django.core import mail
+from .models import Appointment, Availability, Policy, Series, Service, WaitlistEntry
+from .scheduling import cancel_lesson, free_slots, sync_series
+
+
+def at(day, hour, minute=0):
+    return timezone.make_aware(datetime.combine(day, time(hour, minute)))
+
+
+class SchedulingRules(TestCase):
+    def setUp(self):
+        self.users = get_user_model().objects
+        self.tomorrow = timezone.localdate() + timedelta(days=1)
+        self.lesson = Lesson.objects.create(
+            title="Reformer", coach="Ana", room="Sala 1", capacity=1,
+            mode="reformer", starts=at(self.tomorrow, 9),
+        )
+        self.first = self.users.create_user("primera", email="primera@example.com")
+        self.second = self.users.create_user("segunda", email="segunda@example.com")
+        Wallet.objects.create(user=self.first, credits=2)
+        Wallet.objects.create(user=self.second, credits=2)
+
+    def credits(self, user):
+        return Wallet.objects.get(user=user).credits
+
+    def test_waitlist_promotes_when_a_place_frees(self):
+        self.client.force_login(self.first)
+        with self.captureOnCommitCallbacks(execute=True):
+            self.client.post(f"/clases/{self.lesson.pk}/reservar/")
+        self.assertEqual(len(mail.outbox), 1)
+        self.client.force_login(self.second)
+        self.client.post(f"/clases/{self.lesson.pk}/reservar/")
+        self.assertEqual(self.credits(self.second), 2)
+        self.assertContains(
+            self.client.get(f"/clases/{self.lesson.pk}/"), "Unirme a la lista de espera"
+        )
+        self.client.post(f"/clases/{self.lesson.pk}/espera/")
+        self.assertContains(self.client.get(f"/clases/{self.lesson.pk}/"), "posición 1")
+        self.client.force_login(self.first)
+        booking = Booking.objects.get(user=self.first)
+        with self.captureOnCommitCallbacks(execute=True):
+            self.client.post(f"/reservas/{booking.pk}/cancelar/")
+        self.assertTrue(
+            Booking.objects.filter(user=self.second, active=True).exists()
+        )
+        self.assertEqual(self.credits(self.second), 1)
+        self.assertEqual(self.credits(self.first), 2)
+        self.assertFalse(WaitlistEntry.objects.exists())
+        self.assertIn("Tienes lugar", mail.outbox[-1].subject)
+
+    def test_waitlist_size_is_limited(self):
+        Policy.objects.update_or_create(pk=1, defaults={"waitlist_size": 0})
+        Booking.objects.create(lesson=self.lesson, user=self.first)
+        self.client.force_login(self.second)
+        self.client.post(f"/clases/{self.lesson.pk}/espera/")
+        self.assertFalse(WaitlistEntry.objects.exists())
+
+    def test_booking_window(self):
+        Policy.objects.update_or_create(
+            pk=1, defaults={"booking_opens_days": 2, "booking_closes_minutes": 60}
+        )
+        later = Lesson.objects.create(
+            title="Mat", coach="Luis", room="Sala 2", capacity=5, mode="mat",
+            starts=timezone.now() + timedelta(days=5),
+        )
+        soon = Lesson.objects.create(
+            title="Mat", coach="Luis", room="Sala 2", capacity=5, mode="mat",
+            starts=timezone.now() + timedelta(minutes=30),
+        )
+        self.client.force_login(self.first)
+        self.assertContains(self.client.get(f"/clases/{later.pk}/"), "Las reservas abren")
+        self.assertContains(self.client.get(f"/clases/{soon.pk}/"), "ya cerró")
+        for lesson in (later, soon):
+            self.client.post(f"/clases/{lesson.pk}/reservar/")
+        self.assertFalse(Booking.objects.exists())
+        self.assertEqual(self.credits(self.first), 2)
+
+    def test_studio_cancels_class_and_refunds(self):
+        Wallet.objects.filter(user=self.first).update(credits=1)
+        Booking.objects.create(lesson=self.lesson, user=self.first)
+        WaitlistEntry.objects.create(lesson=self.lesson, user=self.second)
+        with self.captureOnCommitCallbacks(execute=True):
+            self.assertEqual(cancel_lesson(self.lesson), 1)
+        self.assertEqual(self.credits(self.first), 2)
+        self.assertFalse(Booking.objects.filter(active=True).exists())
+        self.assertFalse(WaitlistEntry.objects.exists())
+        self.assertEqual(len(mail.outbox), 2)
+        self.assertEqual(self.client.get(f"/clases/{self.lesson.pk}/").status_code, 404)
+
+    def test_series_generates_and_updates_future_dates(self):
+        today = timezone.localdate()
+        series = Series.objects.create(
+            title="Flow", mode="mat", coach="Luis", room="Sala 2", capacity=8,
+            weekdays="0,2", time=time(19), first_day=today,
+            last_day=today + timedelta(days=27),
+        )
+        result = sync_series(series)
+        expected = sum(
+            1 for i in range(28)
+            if (today + timedelta(days=i)).weekday() in (0, 2)
+            and at(today + timedelta(days=i), 19) > timezone.now()
+        )
+        self.assertEqual(result["created"], expected)
+        lessons = list(series.lessons.order_by("starts"))
+        lessons[0].coach = "Suplente"
+        lessons[0].custom = True
+        lessons[0].save()
+        Booking.objects.create(lesson=lessons[1], user=self.first)
+        series.coach = "Marta"
+        series.weekdays = "2"
+        series.save()
+        result = sync_series(series)
+        lessons[0].refresh_from_db()
+        self.assertEqual(lessons[0].coach, "Suplente")
+        self.assertTrue(
+            all(l.coach == "Marta" for l in series.lessons.filter(custom=False)
+                if l.starts.weekday() == 2)
+        )
+        monday_left = [
+            l for l in series.lessons.all()
+            if timezone.localdate(l.starts).weekday() == 0 and not l.custom
+        ]
+        self.assertTrue(all(l.bookings.exists() for l in monday_left))
+
+    def test_room_conflict_is_rejected(self):
+        admin = self.users.create_superuser("admin", password="x")
+        self.client.force_login(admin)
+        response = self.client.post(
+            "/recepcion/classes/lesson/add/",
+            {
+                "title": "Choque", "mode": "mat", "coach": "Luis", "room": "sala 1",
+                "starts_0": self.tomorrow.isoformat(), "starts_1": "09:30",
+                "minutes": 50, "capacity": 4,
+            },
+        )
+        self.assertContains(response, "ya tiene")
+        self.assertEqual(Lesson.objects.count(), 1)
+
+    def test_widget_can_be_embedded(self):
+        response = self.client.get("/widget/")
+        self.assertNotIn("X-Frame-Options", response.headers)
+        self.assertContains(response, "Reformer")
+        self.assertIn("X-Frame-Options", self.client.get("/").headers)
+
+    def test_filters(self):
+        Lesson.objects.create(
+            title="Mat suave", coach="Luis", room="Sala 2", capacity=5, mode="mat",
+            starts=at(self.tomorrow, 11),
+        )
+        response = self.client.get(f"/?dia={self.tomorrow}&modo=mat")
+        self.assertContains(response, "Mat suave")
+        self.assertNotContains(response, "Reformer</strong>")
+
+
+class Appointments(TestCase):
+    def setUp(self):
+        users = get_user_model().objects
+        self.coach = users.create_user("ana", first_name="Ana", email="ana@example.com")
+        self.student = users.create_user("paula", email="paula@example.com")
+        Wallet.objects.create(user=self.student, credits=3)
+        self.day = timezone.localdate() + timedelta(days=2)
+        Availability.objects.create(
+            staff=self.coach, weekday=self.day.weekday(), start=time(9), end=time(12)
+        )
+        self.service = Service.objects.create(name="Privada", minutes=60, credits=2)
+        self.service.staff.add(self.coach)
+        self.client.force_login(self.student)
+
+    def book(self, hour):
+        return self.client.post(
+            f"/citas/{self.service.pk}/reservar/",
+            {"coach": self.coach.pk, "inicio": at(self.day, hour).isoformat()},
+        )
+
+    def test_slots_respect_availability_classes_and_appointments(self):
+        self.assertEqual(
+            [timezone.localtime(s).hour for s in free_slots(self.service, self.coach, self.day)],
+            [9, 9, 10, 10, 11],
+        )
+        Lesson.objects.create(
+            title="Reformer", coach="Ana", coach_account=self.coach, room="Sala 1",
+            capacity=4, mode="reformer", starts=at(self.day, 9),
+        )
+        slots = free_slots(self.service, self.coach, self.day)
+        self.assertEqual([timezone.localtime(s).strftime("%H:%M") for s in slots],
+                         ["10:00", "10:30", "11:00"])
+
+    def test_book_and_cancel_appointment(self):
+        self.assertContains(
+            self.client.get(f"/citas/{self.service.pk}/?dia={self.day}"), "10:00"
+        )
+        with self.captureOnCommitCallbacks(execute=True):
+            self.book(10)
+        appointment = Appointment.objects.get()
+        self.assertEqual(Wallet.objects.get(user=self.student).credits, 1)
+        self.assertEqual(len(mail.outbox), 2)
+        self.book(10)
+        self.assertEqual(Appointment.objects.count(), 1)
+        self.assertNotIn(at(self.day, 10), free_slots(self.service, self.coach, self.day))
+        self.assertContains(self.client.get("/reservas/"), "Privada")
+        self.client.post(f"/citas/reservas/{appointment.pk}/cancelar/")
+        self.assertEqual(Wallet.objects.get(user=self.student).credits, 3)
+        self.client.force_login(self.coach)
+        self.assertEqual(self.client.get("/coach/").status_code, 200)
+
+    def test_insufficient_credits_and_unavailable_time(self):
+        Wallet.objects.filter(user=self.student).update(credits=1)
+        self.book(10)
+        Wallet.objects.filter(user=self.student).update(credits=5)
+        self.book(15)
+        self.assertFalse(Appointment.objects.exists())
+
+    def test_reception_sees_and_marks_todays_appointments(self):
+        today = timezone.localdate()
+        appointment = Appointment.objects.create(
+            service=self.service, staff=self.coach, user=self.student,
+            starts=timezone.now() + timedelta(minutes=5), minutes=60, credits=2,
+        )
+        if timezone.localdate(appointment.starts) != today:
+            return
+        desk = get_user_model().objects.create_user("desk", is_staff=True)
+        desk.user_permissions.set(Permission.objects.filter(
+            codename__in=["view_booking", "change_appointment"]
+        ))
+        self.client.force_login(desk)
+        self.assertContains(self.client.get("/equipo/"), "Privada")
+        self.client.post(f"/equipo/citas/{appointment.pk}/asistencia/", {"present": "yes"})
+        appointment.refresh_from_db()
+        self.assertTrue(appointment.attended)
+
+
+class ReceptionSeries(TestCase):
+    def test_create_series_from_admin(self):
+        admin = get_user_model().objects.create_superuser("admin", password="x")
+        self.client.force_login(admin)
+        today = timezone.localdate()
+        response = self.client.post(
+            "/recepcion/classes/series/add/",
+            {
+                "title": "Reformer am", "mode": "reformer", "coach": "Ana",
+                "room": "Sala 1", "capacity": 6, "minutes": 50,
+                "days": ["1", "3"], "time": "07:00",
+                "first_day": today.isoformat(),
+                "last_day": (today + timedelta(days=13)).isoformat(),
+            },
+            follow=True,
+        )
+        self.assertContains(response, "Clases creadas")
+        series = Series.objects.get()
+        self.assertEqual(series.weekdays, "1,3")
+        self.assertTrue(
+            all(timezone.localdate(l.starts).weekday() in (1, 3)
+                for l in series.lessons.all())
+        )
+        self.assertGreaterEqual(series.lessons.count(), 3)

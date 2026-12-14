@@ -1,0 +1,4 @@
+{% extends "base.html" %}{% block title %}Citas{% endblock %}{% block body %}
+<p class="kicker">{{ studio_name }}</p><h1>Sesiones individuales</h1>
+<div class="split"><section>{% for s in services %}<a class="row" href="{% url 'book_service' s.pk %}"><div><strong>{{ s.name }}</strong><small>{{ s.minutes }} min · {{ s.credits }} crédito{{ s.credits|pluralize }}{% if s.staff.all %} · con {% for p in s.staff.all %}{{ p.get_full_name|default:p.username }}{% if not forloop.last %}, {% endif %}{% endfor %}{% endif %}</small>{% if s.description %}<small>{{ s.description }}</small>{% endif %}</div><span class="places">Elegir horario →</span></a>{% empty %}<p class="empty">El estudio aún no publica sesiones individuales.</p>{% endfor %}</section>
+<aside class="card"><h2>Cómo funciona</h2><p>Elige el servicio, tu coach y un horario libre. La cita se confirma al momento y se descuenta de tu saldo.</p></aside></div>{% endblock %}

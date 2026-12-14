@@ -35,4 +35,16 @@ La vista del coach está en `/coach/`. Para habilitarla, asigna la cuenta corres
 
 Desde la raíz y con el entorno virtual activo, ejecutar `python -m preview.run seed`. Iniciar en terminales separadas `python -m preview.run alumno`, `python -m preview.run coach`, `python -m preview.run recepcion` y `python -m preview.run plataforma`. Abrir respectivamente los puertos 8131 en `/`, 8132 en `/coach/`, 8133 en `/equipo/` y 8134 en `/` de 127.0.0.1. Los tres primeros comparten una base local de muestra y el cuarto presenta un directorio ficticio. La imagen Docker incluye únicamente la aplicación del estudio.
 
-La cancelación devuelve un crédito hasta seis horas antes de la clase. La agenda muestra los próximos siete días en la zona horaria del estudio. Los pagos en línea, la lista de espera, los correos transaccionales y las membresías quedan para la siguiente etapa. Los mockups y los requisitos están en docs/.
+## Programación de clases y citas
+
+Recepción configura todo desde `/recepcion/`. El detalle funcional está en [Programación de clases y citas](docs/specs/2026-12-14-programacion-clases-citas.md).
+
+- **Reglas de reserva**: cuándo abre y cierra la reserva, horas para cancelar clases y citas sin perder créditos, tamaño de la lista de espera e intervalo entre horarios de citas. Los valores por defecto son 14 días, 0 minutos, 6 horas, 24 horas, 5 lugares y 30 minutos.
+- **Clases recurrentes**: días de la semana, hora y fechas de inicio y fin. Al guardar, se crean las clases futuras. Los cambios en la serie se aplican a las fechas no modificadas individualmente. Si una clase tiene reservas y sale de la serie, se mantiene y se emite un aviso.
+- **Clases sueltas**: se rechazan los choques de sala o de coach con clases y citas. La acción «Cancelar clases» devuelve los créditos y avisa a los inscritos. Si cambia el horario, el coach, la sala o la duración, se avisa por correo.
+- **Lista de espera**: si la clase está llena, el alumno se apunta sin costo. Si se libera un lugar, se inscribe al primero que tenga saldo, se descuenta 1 crédito y se le avisa.
+- **Citas individuales**: se definen servicios con duración, créditos y coaches, y la disponibilidad semanal de cada coach. El alumno elige servicio, coach, día y hora en `/citas/`. Solo se muestran los horarios libres, sin clases ni otras citas.
+- **Widget**: `/widget/` muestra la agenda en vivo para insertarla con un iframe en la web del estudio. El código se copia desde `/equipo/`.
+- **Correos**: sin `EMAIL_HOST` se escriben en la consola. En producción, definir `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`, `EMAIL_USE_TLS` y `DEFAULT_FROM_EMAIL`. Las cuentas nuevas piden correo al registrarse.
+
+Los pagos en línea, las membresías y los recordatorios programados quedan para la siguiente etapa. Los mockups y los requisitos están en docs/.

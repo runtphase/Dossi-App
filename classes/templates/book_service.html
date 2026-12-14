@@ -1,0 +1,10 @@
+{% extends "base.html" %}{% block title %}{{ service.name }}{% endblock %}{% block body %}
+<a class="back" href="{% url 'services' %}">← Sesiones individuales</a>
+<section class="intro"><div><p class="kicker">{{ service.minutes }} min · {{ service.credits }} crédito{{ service.credits|pluralize }}</p><h1>{{ service.name }}</h1></div></section>
+{% if service.description %}<p class="muted">{{ service.description }}</p>{% endif %}
+{% if staff|length > 1 %}<nav class="chips" aria-label="Elegir coach"><a href="?dia={{ day|date:'Y-m-d' }}" {% if not chosen %}aria-current="true"{% endif %}>Cualquier coach</a>{% for person, name in staff %}<a href="?coach={{ person.pk }}&amp;dia={{ day|date:'Y-m-d' }}" {% if person == chosen %}aria-current="true"{% endif %}>{{ name }}</a>{% endfor %}</nav>{% endif %}
+<div class="days" aria-label="Seleccionar fecha">{% for d in days %}<a href="?{% if chosen %}coach={{ chosen.pk }}&amp;{% endif %}dia={{ d|date:'Y-m-d' }}" {% if d == day %}aria-current="date"{% endif %}><small>{{ d|date:"D" }}</small>{{ d|date:"j" }}<small>{{ d|date:"M" }}</small></a>{% endfor %}</div>
+<h2>{{ day|date:"l j F"|capfirst }}</h2>
+{% for person, name, times in slots %}<section class="card"><h3>{{ name }}</h3>{% if times %}<div class="slots">{% for t in times %}{% if user.is_authenticated %}<form method="post" action="{% url 'reserve_appointment' service.pk %}">{% csrf_token %}<input type="hidden" name="coach" value="{{ person.pk }}"><input type="hidden" name="inicio" value="{{ t.isoformat }}"><button class="slot" aria-label="Reservar a las {{ t|time:'H:i' }} con {{ name }}">{{ t|time:"H:i" }}</button></form>{% else %}<a class="slot" href="{% url 'login' %}?next={{ request.get_full_path|urlencode }}">{{ t|time:"H:i" }}</a>{% endif %}{% endfor %}</div>{% else %}<p class="muted">Sin horarios libres este día.</p>{% endif %}</section>{% empty %}<p class="empty">Este servicio aún no tiene coaches asignados.</p>{% endfor %}
+<p class="muted">Cancela con al menos {{ policy.appointment_cancel_hours }} horas de anticipación para recuperar tus créditos.</p>
+{% endblock %}
