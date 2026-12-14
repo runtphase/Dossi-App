@@ -1,0 +1,7 @@
+{% extends "base.html" %}{% block title %}Tu compra{% endblock %}{% block body %}
+<a class="back" href="{% url 'catalog' %}">← Paquetes</a>
+<p class="kicker">{{ purchase.price_label }}</p><h1>{{ purchase.name }}</h1>
+{% if purchase.status == "pagada" %}<p class="notice">Pago acreditado. {% if purchase.unlimited %}Tu pase está activo{% else %}Sumamos {{ purchase.credits }} crédito{{ purchase.credits|pluralize }} a tu saldo{% endif %}{% if purchase.expires %} hasta el {{ purchase.expires|date:"j M Y" }}{% endif %}.</p><a class="button" href="/">Reservar una clase</a>
+{% elif purchase.status == "pendiente" %}<p class="notice">Estamos confirmando tu pago. Si lo completaste, se acreditará en unos minutos y te avisaremos por correo.</p><a class="button secondary" href="{% url 'purchase' purchase.pk %}">Actualizar</a>
+{% else %}<p class="notice warn">Esta compra no se completó. Puedes intentarlo de nuevo o comprar en recepción.</p><a class="button" href="{% url 'catalog' %}">Volver a los paquetes</a>{% endif %}
+{% endblock %}

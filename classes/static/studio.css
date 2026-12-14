@@ -599,3 +599,43 @@ details.inline form {
 .check input {
   width: auto !important;
 }
+.package {
+  display: flex;
+  gap: 20px;
+  align-items: center;
+}
+.package h2 {
+  margin-top: 0;
+}
+.buy {
+  display: grid;
+  gap: 8px;
+  justify-items: end;
+  text-align: right;
+}
+.buy b {
+  font-size: 22px;
+  font-weight: 500;
+}
+.buy small {
+  color: #62645e;
+}
+.movement span {
+  display: grid;
+}
+.movement small {
+  color: #62645e;
+}
+@media (max-width: 640px) {
+  .package {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .buy {
+    justify-items: start;
+    text-align: left;
+  }
+}
+.spaced-form {
+  margin: 12px 0 16px;
+}

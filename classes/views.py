@@ -1,3 +1,4 @@
+import json
 from datetime import date, datetime, timedelta
 from urllib.parse import quote, urlencode
 from django import forms
@@ -8,6 +9,7 @@ from django.contrib.auth.decorators import login_required
 from django.contrib.auth.forms import UserCreationForm
 from django.db import transaction
 from django.http import HttpResponse
+from django.views.decorators.csrf import csrf_exempt
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -19,10 +21,13 @@ from .models import (
     Lesson,
     Penalty,
     Policy,
+    Package,
+    Purchase,
     Service,
     Wallet,
     WaitlistEntry,
 )
+from . import credits, packages, payments
 from .booking import (
     BookingError,
     WaiverRequired,
@@ -162,6 +167,10 @@ def detail(request, pk):
             "policy": policy,
             "blocked": blocked_until(user, policy) if user.is_authenticated else None,
             "waiver_pending": user.is_authenticated and needs_waiver(user, policy),
+            "pass": packages.active_pass(user, lesson.starts) if user.is_authenticated else None,
+            "short": user.is_authenticated
+            and not booked
+            and not packages.can_pay_lesson(user, lesson),
         },
     )
 
@@ -264,6 +273,7 @@ def leave_waitlist(request, pk):
 
 @login_required
 def movements(request):
+    balance, lots = credits.balance(request.user), packages.usable(request.user)
     return render(
         request,
         "movements.html",
@@ -271,7 +281,10 @@ def movements(request):
             "movements": request.user.credit_movements.select_related(
                 "booking__lesson", "appointment__service", "actor"
             )[:100],
-            "wallet": Wallet.objects.get_or_create(user=request.user)[0],
+            "balance": balance,
+            "lots": lots,
+            "pool": packages.pool(balance, lots),
+            "purchases": request.user.purchases.exclude(status="pendiente")[:20],
         },
     )
 
@@ -290,8 +303,9 @@ def mine(request):
     waiting = WaitlistEntry.objects.filter(
         user=request.user, lesson__starts__gt=now, lesson__cancelled=False
     ).select_related("lesson")
-    wallet, _ = Wallet.objects.get_or_create(user=request.user)
     policy = Policy.current()
+    lots = packages.usable(request.user)
+    balance = credits.balance(request.user)
     return render(
         request,
         "mine.html",
@@ -305,7 +319,10 @@ def mine(request):
             "bookings": bookings,
             "appointments": appointments,
             "waiting": waiting,
-            "wallet": wallet,
+            "balance": balance,
+            "lots": lots,
+            "pool": packages.pool(balance, lots),
+            "expiring": packages.expiring_soon(lots, policy),
             "policy": policy,
         },
     )
@@ -324,7 +341,9 @@ def cancel(request, pk):
             return redirect("mine")
         messages.success(
             request,
-            "Reserva cancelada. Crédito devuelto."
+            "Reserva cancelada."
+            if booking.purchase_id
+            else "Reserva cancelada. Crédito devuelto."
             if refunded
             else "Reserva cancelada fuera de plazo. Crédito consumido.",
         )
@@ -420,3 +439,79 @@ def cancel_appointment(request, pk):
             else "Cita cancelada fuera de plazo. Créditos consumidos.",
         )
     return redirect("mine")
+
+
+def catalog(request):
+    user = request.user
+    lots = packages.usable(user) if user.is_authenticated else []
+    balance = credits.balance(user) if user.is_authenticated else None
+    return render(
+        request,
+        "packages.html",
+        {
+            "packages": Package.objects.filter(active=True),
+            "lots": lots,
+            "balance": balance,
+            "pool": packages.pool(balance, lots) if balance is not None else 0,
+            "online": payments.enabled(),
+            "pending": user.purchases.filter(status="pendiente", method="en_linea")[:3]
+            if user.is_authenticated
+            else [],
+        },
+    )
+
+
+@login_required
+@require_POST
+def buy(request, pk):
+    package = get_object_or_404(Package, pk=pk, active=True)
+    if not payments.enabled() or not package.price:
+        messages.error(request, "Este paquete se compra en recepción.")
+        return redirect("catalog")
+    purchase = packages.new_purchase(request.user, package, "en_linea", actor=request.user)
+    try:
+        url = payments.checkout_url(
+            purchase,
+            request.build_absolute_uri(reverse("purchase", args=[purchase.pk])),
+            request.build_absolute_uri(reverse("mercadopago")),
+        )
+    except payments.PaymentError as error:
+        purchase.status = "anulada"
+        purchase.save(update_fields=["status"])
+        messages.error(request, f"{error} Intenta de nuevo o compra en recepción.")
+        return redirect("catalog")
+    return redirect(url)
+
+
+@login_required
+def purchase(request, pk):
+    """Regreso del checkout. Se confirma consultando el pago, no la URL."""
+    record = get_object_or_404(Purchase, pk=pk, user=request.user)
+    payment_id = request.GET.get("payment_id") or request.GET.get("collection_id")
+    if record.status == "pendiente" and payment_id and payments.enabled():
+        try:
+            payments.confirm(payment_id)
+        except payments.PaymentError:
+            pass
+        record.refresh_from_db()
+    return render(request, "purchase.html", {"purchase": record})
+
+
+@csrf_exempt
+def mercadopago(request):
+    """Aviso de Mercado Pago. Solo dice qué pago revisar; el estado se consulta."""
+    payment_id = request.GET.get("data.id") or request.GET.get("id")
+    kind = request.GET.get("type") or request.GET.get("topic")
+    if request.body:
+        try:
+            body = json.loads(request.body)
+            payment_id = str((body.get("data") or {}).get("id") or payment_id or "")
+            kind = body.get("type") or kind
+        except (ValueError, AttributeError):
+            pass
+    if kind == "payment" and payment_id and payments.enabled():
+        try:
+            payments.confirm(payment_id)
+        except payments.PaymentError:
+            return HttpResponse(status=502)
+    return HttpResponse("ok", content_type="text/plain")

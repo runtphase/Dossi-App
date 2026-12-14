@@ -13,15 +13,17 @@ from .models import (
     Booking,
     CreditMovement,
     Lesson,
+    Package,
     Penalty,
     Policy,
+    Purchase,
     Series,
     Service,
     Tag,
     Wallet,
     WaitlistEntry,
 )
-from . import credits
+from . import credits, packages
 from .scheduling import (
     blocked_until,
     cancel_lesson,
@@ -45,7 +47,7 @@ class PolicyAdmin(admin.ModelAdmin):
         ("Reservas", {"fields": ["booking_opens_days", "booking_closes_minutes",
                                  "waitlist_size", "slot_minutes"]}),
         ("Cancelaciones", {"fields": ["class_cancel_hours", "appointment_cancel_hours"]}),
-        ("Recordatorios", {"fields": ["reminder_hours"]}),
+        ("Recordatorios", {"fields": ["reminder_hours", "expiry_notice_days"]}),
         ("Inasistencias", {"fields": ["no_show_credits", "no_show_limit",
                                       "no_show_window_days", "no_show_block_days"]}),
         ("Consentimiento", {"fields": ["waiver_text", "waiver_updated"]}),
@@ -444,3 +446,64 @@ class CreditMovementAdmin(admin.ModelAdmin):
 @admin.register(Tag)
 class TagAdmin(admin.ModelAdmin):
     search_fields = ("name",)
+
+
+@admin.register(Package)
+class PackageAdmin(admin.ModelAdmin):
+    list_display = ("name", "summary", "price_label", "active", "position")
+    list_editable = ("active", "position")
+    fields = ("name", "description", "unlimited", "credits", "validity_days", "price",
+              "active", "position")
+
+    @admin.display(description="Incluye")
+    def summary(self, obj):
+        return obj.summary
+
+    @admin.display(description="Precio")
+    def price_label(self, obj):
+        return obj.price_label
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(Purchase)
+class PurchaseAdmin(admin.ModelAdmin):
+    """Las ventas se registran desde la ficha del alumno para que los créditos
+    pasen por el registro de movimientos. Aquí se consultan y se anulan."""
+
+    list_display = ("created", "user", "name", "price_label", "method", "reference",
+                    "status", "expires", "remaining", "actor")
+    list_filter = ("status", "method", "unlimited", "created")
+    search_fields = ("user__username", "user__email", "reference", "name", "payment_id")
+    date_hierarchy = "created"
+    actions = ["void_selected"]
+    readonly_fields = ("user", "package", "name", "unlimited", "credits", "price",
+                       "currency", "method", "status", "created", "starts", "expires",
+                       "remaining", "actor", "payment_id", "notified_at")
+    fields = readonly_fields + ("reference",)
+
+    @admin.display(description="Precio")
+    def price_label(self, obj):
+        return obj.price_label
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+    @admin.action(description="Anular las ventas sin usar")
+    def void_selected(self, request, queryset):
+        done, kept = 0, 0
+        for purchase in queryset.exclude(status="anulada"):
+            try:
+                packages.void(purchase, request.user, "Anulada por recepción")
+                done += 1
+            except packages.SaleError:
+                kept += 1
+        self.message_user(request, f"Ventas anuladas: {done}.")
+        if kept:
+            self.message_user(
+                request, f"{kept} venta(s) ya se usaron y no se anularon.", messages.WARNING
+            )

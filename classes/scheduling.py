@@ -8,7 +8,7 @@ from django.db.models import Count, Q
 from django.utils import timezone
 from django.utils.formats import date_format
 from . import credits
-from .models import Appointment, Booking, Lesson, Penalty, Policy, Wallet
+from .models import Appointment, Booking, Lesson, Penalty, Policy
 
 
 def when(moment):
@@ -94,7 +94,9 @@ def conflicts(starts, minutes, room, coach_account, exclude=None):
 
 
 def promote_waitlist(lesson):
-    """Inscribe a los primeros en espera con saldo mientras haya plazas libres."""
+    """Inscribe a los primeros en espera con saldo o pase mientras haya plazas."""
+    from .packages import charge_lesson, payment_label
+
     if lesson.cancelled or lesson.starts <= timezone.now():
         return []
     promoted = []
@@ -103,15 +105,15 @@ def promote_waitlist(lesson):
     for entry in lesson.waitlist.select_related("user"):
         if free < 1:
             break
-        wallet, _ = Wallet.objects.get_or_create(user=entry.user)
-        if wallet.credits < 1 or blocked_until(entry.user, policy):
+        if blocked_until(entry.user, policy):
             continue
-        booking, _ = Booking.objects.update_or_create(
-            user=entry.user,
-            lesson=lesson,
-            defaults=new_booking(lesson.starts, policy),
-        )
-        credits.move(entry.user, -1, "reserva", "Desde la lista de espera", booking=booking)
+        try:
+            booking = charge_lesson(
+                entry.user, lesson, new_booking(lesson.starts, policy),
+                "Desde la lista de espera",
+            )
+        except credits.InsufficientCredits:
+            continue
         entry.delete()
         free -= 1
         promoted.append(entry.user)
@@ -119,7 +121,7 @@ def promote_waitlist(lesson):
             entry.user,
             "Tienes lugar en la clase",
             f"Se liberó una plaza y quedaste inscrito en {lesson.title}, "
-            f"{when(lesson.starts)}. Se descontó 1 crédito de tu saldo.",
+            f"{when(lesson.starts)}. Se cobró con {payment_label(booking)}.",
         )
     return promoted
 
@@ -134,15 +136,21 @@ def cancel_lesson(lesson):
     for booking in lesson.bookings.filter(active=True).select_related("user"):
         booking.active = False
         booking.save(update_fields=["active"])
-        credits.move(
-            booking.user, 1, "devolucion", "Clase cancelada por el estudio", booking=booking
-        )
+        if booking.credits:
+            credits.move(
+                booking.user, booking.credits, "devolucion",
+                "Clase cancelada por el estudio", booking=booking,
+            )
         refunded += 1
         notify(
             booking.user,
             "Clase cancelada",
             f"El estudio canceló {lesson.title} del {when(lesson.starts)}. "
-            "Te devolvimos 1 crédito.",
+            + (
+                f"Te devolvimos {booking.credits} crédito(s)."
+                if booking.credits
+                else "Tu pase no se descontó."
+            ),
         )
     for entry in lesson.waitlist.select_related("user"):
         notify(

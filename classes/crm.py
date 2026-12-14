@@ -10,7 +10,7 @@ from django.db.models import Count, Max, Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
-from . import credits
+from . import credits, packages
 from .booking import (
     BookingError,
     book_appointment,
@@ -24,7 +24,9 @@ from .models import (
     Booking,
     CreditMovement,
     Lesson,
+    Package,
     Penalty,
+    Purchase,
     Policy,
     Service,
     StaffNote,
@@ -156,6 +158,7 @@ def student(request, pk):
         if lesson.free
     ]
     policy = Policy.current()
+    balance, lots = credits.balance(person), packages.usable(person)
     upcoming = bookings.filter(active=True, lesson__starts__gt=now).order_by("lesson__starts")
     upcoming_appointments = appointments.filter(active=True, starts__gt=now)
     history = sorted(
@@ -179,7 +182,15 @@ def student(request, pk):
                     "email": person.email,
                 },
             ),
-            "balance": credits.balance(person),
+            "balance": balance,
+            "lots": lots,
+            "pool": packages.pool(balance, lots),
+            "catalog": Package.objects.filter(active=True),
+            "methods": [m for m in Purchase.METHODS if m[0] != "en_linea"],
+            "purchases": [
+                (p, packages.can_void(p))
+                for p in person.purchases.exclude(status="pendiente").select_related("actor")[:10]
+            ],
             "upcoming": upcoming,
             "upcoming_appointments": upcoming_appointments,
             "upcoming_count": upcoming.count() + upcoming_appointments.count(),
@@ -335,12 +346,55 @@ def adjust_credits(request, pk):
     return back(pk, "#saldo")
 
 
+@desk
+@permission_required("classes.add_purchase", raise_exception=True)
+@require_POST
+def sell_package(request, pk):
+    person = get_object_or_404(students_queryset(), pk=pk)
+    package = Package.objects.filter(pk=request.POST.get("paquete"), active=True).first()
+    if package is None:
+        messages.error(request, "Elige un paquete del catálogo.")
+        return back(pk, "#paquetes")
+    starts = None
+    if request.POST.get("desde"):
+        try:
+            starts = timezone.make_aware(
+                datetime.strptime(request.POST["desde"], "%Y-%m-%d")
+            )
+        except ValueError:
+            messages.error(request, "La fecha de inicio no es válida.")
+            return back(pk, "#paquetes")
+    try:
+        packages.sell(
+            person, package, request.POST.get("metodo", ""),
+            request.POST.get("referencia", ""), request.user, starts,
+        )
+        messages.success(request, f"Venta registrada: {package.name}.")
+    except packages.SaleError as error:
+        messages.error(request, str(error))
+    return back(pk, "#paquetes")
+
+
+@desk
+@permission_required("classes.change_purchase", raise_exception=True)
+@require_POST
+def void_purchase(request, pk, purchase):
+    record = get_object_or_404(Purchase, pk=purchase, user_id=pk)
+    try:
+        packages.void(record, request.user, "Anulada por recepción")
+        messages.success(request, "Venta anulada.")
+    except packages.SaleError as error:
+        messages.error(request, str(error))
+    return back(pk, "#paquetes")
+
+
 def attach_coach_info(records):
     """Añade a cada reserva o cita lo que el coach debe saber del alumno:
     observaciones, etiquetas y notas marcadas como visibles para coaches."""
     records = list(records)
     ids = {record.user_id for record in records}
     policy = Policy.current()
+    now = timezone.now()
     profiles = {
         p.user_id: p
         for p in StudentProfile.objects.filter(user_id__in=ids).prefetch_related("tags")
@@ -352,4 +406,20 @@ def attach_coach_info(records):
         record.profile = profiles.get(record.user_id)
         record.coach_notes = notes.get(record.user_id, [])[:3]
         record.waiver_pending = needs_waiver(record.user, policy)
+        record.renew = renewal_hint(record.user, now)
     return records
+
+
+def renewal_hint(user, now):
+    """Aviso corto para que el coach recuerde renovar: sin saldo ni pase, o con
+    todo lo que le queda a punto de vencer."""
+    balance = credits.balance(user)
+    lots = packages.usable(user, now)
+    if not lots and not balance:
+        return "Sin créditos ni pase"
+    pool = balance - sum(lot.remaining for lot in lots)
+    soon = now + timedelta(days=3)
+    if lots and not pool and all(lot.expires and lot.expires <= soon for lot in lots):
+        last = max(lot.expires for lot in lots)
+        return f"Su paquete vence el {timezone.localtime(last):%d/%m}"
+    return ""

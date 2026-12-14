@@ -21,6 +21,12 @@ urlpatterns = [
     path("equipo/alumnos/<int:pk>/inscribir/", crm.enroll, name="student_enroll"),
     path("equipo/alumnos/<int:pk>/citas/", crm.schedule_appointment, name="student_appointment"),
     path("equipo/alumnos/<int:pk>/creditos/", crm.adjust_credits, name="student_credits"),
+    path("equipo/alumnos/<int:pk>/paquetes/", crm.sell_package, name="student_sell"),
+    path(
+        "equipo/alumnos/<int:pk>/paquetes/<int:purchase>/anular/",
+        crm.void_purchase,
+        name="student_void",
+    ),
     path(
         "equipo/alumnos/<int:pk>/reservas/<int:booking>/cancelar/",
         crm.cancel_student_booking,
@@ -42,6 +48,10 @@ urlpatterns = [
     path("clases/<int:pk>/reservar/", views.reserve, name="reserve"),
     path("reservas/", views.mine, name="mine"),
     path("reservas/creditos/", views.movements, name="movements"),
+    path("paquetes/", views.catalog, name="catalog"),
+    path("paquetes/<int:pk>/comprar/", views.buy, name="buy"),
+    path("paquetes/compra/<int:pk>/", views.purchase, name="purchase"),
+    path("pagos/mercadopago/", views.mercadopago, name="mercadopago"),
     path("clases/<int:pk>/espera/", views.join_waitlist, name="join_waitlist"),
     path("clases/<int:pk>/espera/salir/", views.leave_waitlist, name="leave_waitlist"),
     path("reservas/<int:pk>/cancelar/", views.cancel, name="cancel"),

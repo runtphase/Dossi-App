@@ -9,9 +9,10 @@ from waitress import serve
 
 
 def reminders(interval):
-    """Envía recordatorios periódicamente. El estudio usa una sola réplica, y cada
+    """Envía recordatorios, vence paquetes y avisa de vencimientos periódicamente. El estudio usa una sola réplica, y cada
     envío queda marcado en la base, así que un reinicio no duplica avisos."""
     from django.db import close_old_connections
+    from classes.packages import housekeeping
     from classes.scheduling import send_reminders
 
     while True:
@@ -19,6 +20,10 @@ def reminders(interval):
             send_reminders()
         except Exception:
             logging.exception("Fallo al enviar recordatorios")
+        try:
+            housekeeping()
+        except Exception:
+            logging.exception("Fallo al vencer paquetes")
         finally:
             close_old_connections()
         time.sleep(interval)

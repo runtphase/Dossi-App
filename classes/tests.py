@@ -754,3 +754,202 @@ class StudentAccount(TestCase):
         desk = get_user_model().objects.create_user("desk", is_staff=True)
         book_lesson(self.student, self.lesson, desk, by_staff=True)
         self.assertTrue(Booking.objects.filter(user=self.student).exists())
+
+
+import json
+from decimal import Decimal
+from unittest import mock
+from django.test import override_settings
+from .booking import BookingError, book_lesson, cancel_booking
+from .models import Package, Purchase
+from .packages import housekeeping, send_expiry_notices, sell
+
+
+class PackagesAndPasses(TestCase):
+    def setUp(self):
+        users = get_user_model().objects
+        self.desk = users.create_user("desk", is_staff=True)
+        self.desk.user_permissions.set(Permission.objects.filter(codename__in=[
+            "view_studentprofile", "add_purchase", "change_purchase",
+        ]))
+        self.student = users.create_user("paula", email="paula@example.com")
+        self.ten = Package.objects.create(name="10 clases", credits=10, price=Decimal("1500"),
+                                          validity_days=30)
+        self.five = Package.objects.create(name="5 clases", credits=5, price=Decimal("800"),
+                                           validity_days=10)
+        self.unlimited = Package.objects.create(name="Mensual ilimitado", unlimited=True,
+                                                price=Decimal("2200"), validity_days=30)
+        self.base = f"/equipo/alumnos/{self.student.pk}/"
+
+    def lesson(self, days=1, **extra):
+        fields = {"title": "Reformer", "coach": "Ana", "room": "Sala 1", "capacity": 5,
+                  "mode": "reformer", "starts": timezone.now() + timedelta(days=days)}
+        return Lesson.objects.create(**{**fields, **extra})
+
+    def test_reception_sells_and_credits_expire_earliest_first(self):
+        self.client.force_login(self.desk)
+        self.assertContains(self.client.get(self.base), "Registrar venta")
+        response = self.client.post(self.base + "paquetes/", {
+            "paquete": self.ten.pk, "metodo": "tarjeta", "referencia": "",
+        })
+        self.assertEqual(Purchase.objects.count(), 0)
+        with self.captureOnCommitCallbacks(execute=True):
+            self.client.post(self.base + "paquetes/", {
+                "paquete": self.ten.pk, "metodo": "tarjeta", "referencia": "TPV 4411",
+            })
+            self.client.post(self.base + "paquetes/", {"paquete": self.five.pk,
+                                                       "metodo": "efectivo"})
+        self.assertIn("Compra confirmada", mail.outbox[-1].subject)
+        ten, five = Purchase.objects.get(name="10 clases"), Purchase.objects.get(name="5 clases")
+        self.assertEqual((ten.status, ten.actor, ten.reference), ("pagada", self.desk, "TPV 4411"))
+        self.assertEqual(ledger.balance(self.student), 15)
+        booking = book_lesson(self.student, self.lesson(), self.student)
+        ten.refresh_from_db(), five.refresh_from_db()
+        self.assertEqual((ten.remaining, five.remaining), (10, 4))
+        cancel_booking(booking, self.student)
+        five.refresh_from_db()
+        self.assertEqual(five.remaining, 5)
+        later = timezone.now() + timedelta(days=11)
+        self.assertEqual(ledger.expire(self.student, later), 10)
+        five.refresh_from_db()
+        self.assertEqual(five.remaining, 0)
+        self.assertTrue(CreditMovement.objects.filter(kind="vencimiento", delta=-5).exists())
+        response = self.client.get(self.base)
+        self.assertContains(response, "TPV 4411")
+
+    def test_void_only_unused_sales(self):
+        purchase = sell(self.student, self.five, "efectivo", actor=self.desk)
+        used = sell(self.student, self.ten, "efectivo", actor=self.desk)
+        book_lesson(self.student, self.lesson(), self.student)  # sale del de 5
+        self.client.force_login(self.desk)
+        self.client.post(self.base + f"paquetes/{used.pk}/anular/")
+        used.refresh_from_db()
+        self.assertEqual(used.status, "anulada")
+        self.assertEqual(ledger.balance(self.student), 4)
+        self.client.post(self.base + f"paquetes/{purchase.pk}/anular/")
+        purchase.refresh_from_db()
+        self.assertEqual(purchase.status, "pagada")
+        self.client.force_login(self.student)
+        self.assertEqual(self.client.post(self.base + f"paquetes/{purchase.pk}/anular/").status_code, 302)
+        purchase.refresh_from_db()
+        self.assertEqual(purchase.status, "pagada")
+
+    def test_unlimited_pass_books_without_credits(self):
+        sell(self.student, self.unlimited, "transferencia", "SPEI 1", self.desk)
+        Purchase.objects.update(expires=timezone.now() + timedelta(days=5))
+        inside, outside = self.lesson(days=2), self.lesson(days=8)
+        booking = book_lesson(self.student, inside, self.student)
+        self.assertEqual((booking.credits, booking.purchase.name), (0, "Mensual ilimitado"))
+        self.assertEqual(ledger.balance(self.student), 0)
+        with self.assertRaises(BookingError):
+            book_lesson(self.student, outside, self.student, by_staff=True)
+        self.assertFalse(cancel_booking(booking, self.student))
+        self.assertEqual(ledger.balance(self.student), 0)
+        self.client.force_login(self.student)
+        self.assertContains(self.client.get(f"/clases/{inside.pk}/"), "Incluida en tu pase")
+        self.assertContains(self.client.get(f"/clases/{outside.pk}/"), "Ver paquetes")
+        coach = get_user_model().objects.create_user("ana")
+        inside.coach_account = coach
+        inside.starts = timezone.now()
+        inside.save()
+        Booking.objects.filter(pk=booking.pk).update(active=True)
+        self.client.force_login(coach)
+        page = self.client.get("/coach/").content.decode()
+        self.assertIn("Mensual ilimitado", page)
+    
+    def test_waitlist_promotion_uses_pass(self):
+        lesson = self.lesson(capacity=1)
+        other = get_user_model().objects.create_user("leo")
+        ledger.move(other, 1, "ajuste", "Alta")
+        taken = book_lesson(other, lesson, other)
+        sell(self.student, self.unlimited, "efectivo", actor=self.desk)
+        WaitlistEntry.objects.create(lesson=lesson, user=self.student)
+        cancel_booking(taken, other)
+        booking = Booking.objects.get(user=self.student, lesson=lesson)
+        self.assertTrue(booking.active)
+        self.assertEqual(booking.credits, 0)
+
+    def test_student_catalog_movements_and_notices(self):
+        purchase = sell(self.student, self.five, "efectivo", actor=self.desk)
+        self.client.force_login(self.student)
+        catalog = self.client.get("/paquetes/")
+        self.assertContains(catalog, "Mensual ilimitado")
+        self.assertContains(catalog, "Pídelo en recepción")
+        self.assertNotContains(catalog, "Comprar en línea")
+        self.assertContains(self.client.get("/reservas/creditos/"), "5 clases")
+        mine = self.client.get("/reservas/")
+        self.assertContains(mine, "vence")
+        soon = timezone.now() + timedelta(days=4)
+        with self.captureOnCommitCallbacks(execute=True):
+            self.assertEqual(send_expiry_notices(soon), 1)
+            self.assertEqual(send_expiry_notices(soon), 0)
+        self.assertIn("por vencer", mail.outbox[-1].subject)
+        self.assertIn("5 crédito(s)", mail.outbox[-1].body)
+        purchase.refresh_from_db()
+        self.assertIsNotNone(purchase.notified_at)
+        self.assertEqual(housekeeping(timezone.now() + timedelta(days=11)), (1, 0))
+        self.assertEqual(ledger.balance(self.student), 0)
+
+    def test_refund_after_expiry_goes_to_pool(self):
+        sell(self.student, self.five, "efectivo", actor=self.desk)
+        booking = book_lesson(self.student, self.lesson(days=1), self.student)
+        Purchase.objects.update(expires=timezone.now() - timedelta(minutes=1))
+        cancel_booking(booking, self.desk, refund=True)
+        self.assertEqual(ledger.balance(self.student), 1)
+        self.assertEqual(Purchase.objects.get().remaining, 0)
+
+    def test_coach_sees_who_must_renew(self):
+        coach = get_user_model().objects.create_user("ana")
+        lesson = self.lesson(coach_account=coach)
+        ledger.move(self.student, 1, "ajuste", "Alta")
+        book_lesson(self.student, lesson, self.student)
+        Lesson.objects.filter(pk=lesson.pk).update(starts=timezone.now())
+        self.client.force_login(coach)
+        self.assertContains(self.client.get("/coach/"), "Sin créditos ni pase")
+
+
+@override_settings(MERCADOPAGO_ACCESS_TOKEN="TEST-token")
+class OnlinePayments(TestCase):
+    def setUp(self):
+        self.student = get_user_model().objects.create_user("paula", email="p@example.com")
+        self.package = Package.objects.create(name="10 clases", credits=10,
+                                              price=Decimal("1500"), validity_days=30)
+        self.client.force_login(self.student)
+
+    def fake(self, payload):
+        response = mock.MagicMock()
+        response.read.return_value = json.dumps(payload).encode()
+        response.__enter__.return_value = response
+        return response
+
+    def test_checkout_and_confirmation_by_api(self):
+        with mock.patch("urllib.request.urlopen",
+                        return_value=self.fake({"init_point": "https://mp.test/pay"})) as call:
+            response = self.client.post(f"/paquetes/{self.package.pk}/comprar/")
+        self.assertRedirects(response, "https://mp.test/pay", fetch_redirect_response=False)
+        sent = json.loads(call.call_args.args[0].data)
+        purchase = Purchase.objects.get()
+        self.assertEqual(sent["external_reference"], str(purchase.pk))
+        self.assertEqual(purchase.status, "pendiente")
+        self.assertEqual(ledger.balance(self.student), 0)
+        cheap = {"status": "approved", "external_reference": str(purchase.pk),
+                 "transaction_amount": 1, "currency_id": "MXN"}
+        with mock.patch("urllib.request.urlopen", return_value=self.fake(cheap)), \
+                self.assertLogs("classes.payments", "WARNING"):
+            self.client.post("/pagos/mercadopago/?type=payment&data.id=77")
+        purchase.refresh_from_db()
+        self.assertEqual(purchase.status, "pendiente")
+        paid = {**cheap, "transaction_amount": 1500}
+        with mock.patch("urllib.request.urlopen", return_value=self.fake(paid)):
+            self.client.post("/pagos/mercadopago/", data=json.dumps(
+                {"type": "payment", "data": {"id": "78"}}), content_type="application/json")
+            self.client.post("/pagos/mercadopago/?type=payment&data.id=78")
+            page = self.client.get(f"/paquetes/compra/{purchase.pk}/?payment_id=78")
+        purchase.refresh_from_db()
+        self.assertEqual((purchase.status, purchase.payment_id), ("pagada", "78"))
+        self.assertEqual(ledger.balance(self.student), 10)
+        self.assertContains(page, "Pago acreditado")
+
+    def test_catalog_offers_online_purchase(self):
+        self.assertContains(self.client.get("/paquetes/"), "Comprar en línea")
+

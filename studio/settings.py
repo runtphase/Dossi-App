@@ -75,6 +75,9 @@ LOGIN_URL = "/entrar/"
 LOGIN_REDIRECT_URL = "/"
 LOGOUT_REDIRECT_URL = "/"
 STUDIO_NAME = os.getenv("STUDIO_NAME", "Estudio de pilates")
+STUDIO_CURRENCY = os.getenv("STUDIO_CURRENCY", "MXN")
+# Pago en línea con Mercado Pago: sin token, los paquetes se venden en recepción.
+MERCADOPAGO_ACCESS_TOKEN = os.getenv("MERCADOPAGO_ACCESS_TOKEN", "")
 SESSION_COOKIE_SECURE = CSRF_COOKIE_SECURE = PRODUCTION
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https") if PRODUCTION else None
 DEFAULT_FROM_EMAIL = os.getenv("DEFAULT_FROM_EMAIL", "reservas@localhost")

@@ -12,13 +12,15 @@ def seed():
     from django.core.management import call_command
     from django.db import transaction
     from django.utils import timezone
-    from datetime import time
+    from datetime import time, timedelta
     from classes.credits import move
     from classes.waiver import accept_waiver
     from classes.models import (
-        Availability, Booking, Lesson, Policy, Service, StaffNote, StudentProfile, Tag,
-        Wallet,
+        Availability, Booking, Lesson, Package, Policy, Service, StaffNote,
+        StudentProfile, Tag, Wallet,
     )
+    from decimal import Decimal
+    from classes.packages import sell
 
     call_command("migrate", interactive=False)
     call_command("demo")
@@ -58,6 +60,12 @@ def seed():
                     "view_tag",
                     "add_tag",
                     "change_tag",
+                    "view_package",
+                    "add_package",
+                    "change_package",
+                    "view_purchase",
+                    "add_purchase",
+                    "change_purchase",
                 ],
             )
         )
@@ -101,6 +109,27 @@ def seed():
             },
         )
         service.staff.add(coach)
+        catalog = [
+            ("Clase suelta", 1, False, "250", 15, "Para probar o completar tu semana."),
+            ("8 clases", 8, False, "1600", 45, "Dos clases por semana durante un mes."),
+            ("Mensual ilimitado", 0, True, "2400", 30, "Todas las clases grupales del mes."),
+        ]
+        for position, (name, amount, unlimited, price, days, text) in enumerate(catalog):
+            Package.objects.get_or_create(
+                name=name,
+                defaults={"credits": amount, "unlimited": unlimited, "price": Decimal(price),
+                          "validity_days": days, "description": text, "position": position},
+            )
+        paula = users.get(username="paula")
+        if not paula.purchases.exists():
+            sale = sell(paula, Package.objects.get(name="8 clases"), "tarjeta", "TPV 0042",
+                        reception)
+            sale.expires = timezone.now() + timedelta(days=5)
+            sale.save(update_fields=["expires"])
+        leo = users.get(username="leo")
+        if not leo.purchases.exists():
+            sell(leo, Package.objects.get(name="Mensual ilimitado"), "efectivo",
+                 actor=reception)
         for weekday in range(5):
             Availability.objects.get_or_create(
                 staff=coach, weekday=weekday, start=time(12), end=time(17)

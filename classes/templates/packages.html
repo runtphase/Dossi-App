@@ -1,0 +1,10 @@
+{% extends "base.html" %}{% block title %}Paquetes{% endblock %}{% block body %}
+<section class="intro"><div><p class="kicker">{% if balance is not None %}Saldo · {{ balance }} crédito{{ balance|pluralize }}{% else %}Créditos y pases{% endif %}</p><h1>Paquetes</h1></div></section>
+<div class="split"><section>
+{% for p in packages %}<article class="card package"><div class="grow"><h2>{{ p.name }}</h2><p>{{ p.summary }}</p>{% if p.description %}<p class="muted">{{ p.description }}</p>{% endif %}</div><div class="buy"><b>{{ p.price_label }}</b>{% if online and p.price and user.is_authenticated %}<form method="post" action="{% url 'buy' p.pk %}">{% csrf_token %}<button>Comprar en línea</button></form>{% elif online and p.price %}<a class="button" href="{% url 'login' %}?next={{ request.path|urlencode }}">Entrar para comprar</a>{% else %}<small>Pídelo en recepción</small>{% endif %}</div></article>
+{% empty %}<p class="empty">El estudio aún no publica paquetes. Pregunta en recepción.</p>{% endfor %}
+</section>
+<aside>{% if user.is_authenticated %}<div class="card"><h2>Lo que tienes</h2>{% if lots or pool %}{% include "_lots.html" %}<p class="muted">Se usa primero lo que vence antes.</p>{% else %}<p class="muted">No tienes paquetes vigentes.</p>{% endif %}<a href="{% url 'movements' %}">Ver compras y movimientos</a></div>
+{% for p in pending %}<div class="card"><h2>Pago en proceso</h2><p>{{ p.name }} · {{ p.price_label }}</p><a href="{% url 'purchase' p.pk %}">Ver estado</a></div>{% endfor %}{% endif %}
+<div class="card"><h2>Cómo funciona</h2><p>Cada clase grupal usa 1 crédito, o ninguno si tienes un pase ilimitado vigente. Las citas individuales usan los créditos que indique el servicio.</p>{% if not online %}<p>Paga en recepción en efectivo, con tarjeta o por transferencia y te cargamos el paquete al momento.</p>{% endif %}</div></aside></div>
+{% endblock %}

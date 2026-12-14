@@ -1,4 +1,5 @@
 from datetime import timedelta
+from decimal import Decimal
 from django.conf import settings
 from django.db import models
 from django.utils import timezone
@@ -77,6 +78,15 @@ class Booking(models.Model):
     attended = models.BooleanField("Asistió", default=False)
     no_show = models.BooleanField("No se presentó", default=False)
     reminded_at = models.DateTimeField("Recordatorio enviado", null=True, blank=True)
+    credits = models.PositiveSmallIntegerField("Créditos cobrados", default=1)
+    purchase = models.ForeignKey(
+        "Purchase",
+        verbose_name="Pase",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="bookings",
+    )
 
     class Meta:
         constraints = [
@@ -136,6 +146,10 @@ class Policy(models.Model):
         "texto, se le pide aceptarlo de nuevo. Vacío lo desactiva.",
     )
     waiver_updated = models.DateTimeField("Última versión", null=True, blank=True)
+    expiry_notice_days = models.PositiveIntegerField(
+        "Días antes del vencimiento de un paquete para avisar al alumno (0 lo desactiva)",
+        default=7,
+    )
 
     class Meta:
         verbose_name = verbose_name_plural = "reglas de reserva"
@@ -374,6 +388,8 @@ class CreditMovement(models.Model):
         ("devolucion_cita", "Devolución de cita"),
         ("inasistencia", "Penalización por inasistencia"),
         ("condonacion", "Condonación de inasistencia"),
+        ("vencimiento", "Vencimiento de paquete"),
+        ("anulacion", "Venta anulada"),
     ]
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -488,3 +504,142 @@ class StaffNote(models.Model):
         ordering = ["-created", "-pk"]
         verbose_name = "nota interna"
         verbose_name_plural = "notas internas"
+
+
+def money(amount):
+    if not amount:
+        return "Sin costo"
+    return f"${amount:,.2f} {settings.STUDIO_CURRENCY}"
+
+
+class Package(models.Model):
+    """Producto del catálogo: un paquete de créditos o un pase ilimitado."""
+
+    name = models.CharField("Nombre", max_length=80)
+    description = models.CharField("Descripción", max_length=200, blank=True)
+    unlimited = models.BooleanField(
+        "Pase ilimitado",
+        default=False,
+        help_text="Clases grupales sin descontar créditos durante la vigencia.",
+    )
+    credits = models.PositiveIntegerField("Créditos", default=0)
+    price = models.DecimalField(
+        "Precio", max_digits=10, decimal_places=2, default=Decimal("0"),
+        validators=[MinValueValidator(Decimal("0"))],
+    )
+    validity_days = models.PositiveIntegerField(
+        "Vigencia en días", default=30, help_text="0 significa que no vence."
+    )
+    active = models.BooleanField("A la venta", default=True)
+    position = models.PositiveIntegerField("Orden", default=0)
+
+    class Meta:
+        ordering = ["position", "price", "name"]
+        verbose_name = "paquete"
+
+    def __str__(self):
+        return self.name
+
+    def clean(self):
+        if self.unlimited and not self.validity_days:
+            raise ValidationError({"validity_days": "Un pase ilimitado necesita vigencia."})
+        if not self.unlimited and not self.credits:
+            raise ValidationError({"credits": "Indica cuántos créditos incluye."})
+
+    @property
+    def price_label(self):
+        return money(self.price)
+
+    @property
+    def summary(self):
+        what = "Clases ilimitadas" if self.unlimited else (
+            f"{self.credits} crédito{'s' if self.credits != 1 else ''}"
+        )
+        if self.validity_days:
+            return f"{what} · vigencia de {self.validity_days} días"
+        return f"{what} · sin vencimiento"
+
+
+class Purchase(models.Model):
+    """Una venta. Si incluye créditos, `remaining` es lo que queda por usar de ella:
+    los cargos salen primero del paquete que vence antes."""
+
+    METHODS = [
+        ("efectivo", "Efectivo"),
+        ("tarjeta", "Tarjeta en mostrador"),
+        ("transferencia", "Transferencia"),
+        ("en_linea", "Pago en línea"),
+        ("cortesia", "Cortesía"),
+    ]
+    STATUSES = [
+        ("pendiente", "Pendiente de pago"),
+        ("pagada", "Pagada"),
+        ("anulada", "Anulada"),
+    ]
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        verbose_name="Alumno",
+        on_delete=models.CASCADE,
+        related_name="purchases",
+    )
+    package = models.ForeignKey(
+        Package, verbose_name="Paquete", null=True, blank=True, on_delete=models.SET_NULL
+    )
+    name = models.CharField("Paquete", max_length=80)
+    unlimited = models.BooleanField("Pase ilimitado", default=False)
+    credits = models.PositiveIntegerField("Créditos", default=0)
+    price = models.DecimalField("Precio", max_digits=10, decimal_places=2)
+    currency = models.CharField("Moneda", max_length=3)
+    method = models.CharField("Método de pago", max_length=20, choices=METHODS)
+    reference = models.CharField("Referencia", max_length=100, blank=True)
+    status = models.CharField("Estado", max_length=10, choices=STATUSES, default="pendiente")
+    created = models.DateTimeField("Fecha", default=timezone.now)
+    starts = models.DateTimeField("Desde", null=True, blank=True)
+    expires = models.DateTimeField("Vence", null=True, blank=True)
+    remaining = models.PositiveIntegerField("Créditos por usar", default=0)
+    actor = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        verbose_name="Registrada por",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="+",
+    )
+    payment_id = models.CharField("Pago en línea", max_length=64, blank=True)
+    notified_at = models.DateTimeField("Aviso de vencimiento", null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created", "-pk"]
+        verbose_name = "venta"
+
+    def __str__(self):
+        return f"{self.name} · {self.user}"
+
+    @property
+    def price_label(self):
+        return money(self.price)
+
+    @property
+    def expired(self):
+        return bool(self.expires and self.expires <= timezone.now())
+
+    @property
+    def usable(self):
+        return (
+            self.status == "pagada"
+            and not self.expired
+            and (self.unlimited or self.remaining > 0)
+        )
+
+
+class LotEntry(models.Model):
+    """De qué paquete sale o a cuál vuelve cada parte de un movimiento."""
+
+    movement = models.ForeignKey(
+        CreditMovement, on_delete=models.CASCADE, related_name="lots"
+    )
+    purchase = models.ForeignKey(Purchase, on_delete=models.CASCADE, related_name="entries")
+    credits = models.IntegerField()
+
+    class Meta:
+        verbose_name = "uso de paquete"

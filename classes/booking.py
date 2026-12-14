@@ -6,7 +6,8 @@ from datetime import timedelta
 from django.db import transaction
 from django.utils import timezone
 from . import credits
-from .models import Appointment, Booking, Policy
+from .models import Appointment, Policy
+from .packages import charge_lesson, payment_label
 from .waiver import needs_waiver
 from .scheduling import (
     blocked_until,
@@ -55,25 +56,24 @@ def book_lesson(user, lesson, actor, by_staff=False):
             raise BookingError("La reserva de esta clase no está abierta.")
     if lesson.bookings.filter(active=True).count() >= lesson.capacity:
         raise BookingError("La clase está completa. Puedes unirte a la lista de espera.")
-    if credits.balance(user) < 1:
-        raise BookingError(
-            "Necesita un crédito. Recepción puede cargar saldo."
-            if by_staff
-            else "Necesitas un crédito. Contacta con recepción para cargar tu saldo."
+    try:
+        booking = charge_lesson(
+            user, lesson, new_booking(lesson.starts, policy),
+            "Inscripción en recepción" if by_staff else "", actor,
         )
-    booking, _ = Booking.objects.update_or_create(
-        user=user, lesson=lesson, defaults=new_booking(lesson.starts, policy)
-    )
+    except credits.InsufficientCredits:
+        raise BookingError(
+            "Necesita un crédito o un pase vigente. Recepción puede venderle un paquete."
+            if by_staff
+            else "Necesitas un crédito o un pase vigente. Compra un paquete para reservar."
+        )
     lesson.waitlist.filter(user=user).delete()
-    credits.move(
-        user, -1, "reserva", "Inscripción en recepción" if by_staff else "",
-        actor=actor, booking=booking,
-    )
     notify(
         user,
         "Reserva confirmada",
         f"{'Recepción te inscribió en' if by_staff else 'Reservaste'} {lesson.title} el "
-        f"{when(lesson.starts)} con {lesson.coach} en {lesson.room}.",
+        f"{when(lesson.starts)} con {lesson.coach} en {lesson.room}. "
+        f"Se cobró con {payment_label(booking)}.",
     )
     return booking
 
@@ -92,9 +92,10 @@ def cancel_booking(booking, actor, refund=None, reason=""):
         refund = lesson.starts - timezone.now() >= timedelta(hours=hours)
     booking.active = False
     booking.save(update_fields=["active"])
+    refund = bool(refund and booking.credits)
     if refund:
         credits.move(
-            booking.user, 1, "devolucion", reason or "Cancelación a tiempo",
+            booking.user, booking.credits, "devolucion", reason or "Cancelación a tiempo",
             actor=actor, booking=booking,
         )
     if actor != booking.user:
@@ -102,7 +103,7 @@ def cancel_booking(booking, actor, refund=None, reason=""):
             booking.user,
             "Reserva cancelada",
             f"Recepción canceló tu reserva de {lesson.title} del {when(lesson.starts)}."
-            + (" Te devolvimos 1 crédito." if refund else ""),
+            + (f" Te devolvimos {booking.credits} crédito(s)." if refund else ""),
         )
     promote_waitlist(lesson)
     return refund
@@ -124,10 +125,9 @@ def book_appointment(user, service, staff, starts, actor, by_staff=False):
         raise BookingError("Ese horario ya no está disponible.")
     if credits.balance(user) < service.credits:
         raise BookingError(
-            f"Necesita {service.credits} crédito(s). Recepción puede cargar saldo."
+            f"Necesita {service.credits} crédito(s). Recepción puede venderle un paquete."
             if by_staff
-            else f"Necesitas {service.credits} crédito(s). Contacta con recepción para "
-            "cargar tu saldo."
+            else f"Necesitas {service.credits} crédito(s). Compra un paquete para agendar."
         )
     appointment = Appointment.objects.create(
         service=service,
