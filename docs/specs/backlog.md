@@ -1,0 +1,44 @@
+# Backlog de la app de reservas
+
+Fecha: 14 de diciembre de 2026. Cada entrega cubre las tres vistas: **alumno**, **coach** (quien crea o imparte la sesión) y **CRM del estudio** (recepción y administración). Se implementa en orden, con pruebas, y se publica en `main`. Railway construye y despliega `main` solo si pasan las pruebas y las migraciones.
+
+## Investigación
+
+Funciones que el mercado considera imprescindibles en 2026 para estudios de pilates y boutique:
+
+- **Aforo y formatos:** aforo por equipo (reformers), clases grupales y sesiones privadas o en pareja en el mismo sistema, lista de espera automática. [Recess](https://www.recess.tv/blog-posts/pilates-studio-booking-software-2026-capacity-first) · [pilatesstudiosoftware.com](https://pilatesstudiosoftware.com/guides/features-of-pilates-studio-software/)
+- **Autoservicio del alumno:** reserva web adaptada al celular y con la marca del estudio, sin descargar app. Pago y consentimiento digital antes de la primera visita. [Mindbody](https://www.mindbodyonline.com/business/education/blog/choose-right-software-pilates-studio) · [WellnessLiving](https://www.wellnessliving.com/blog/pilates-booking-software-how-to-streamline-your-scheduling/)
+- **CRM:** ficha por alumno con historial de asistencia, notas internas fechadas y firmadas por quien las escribe, etiquetas y segmentos, embudo de interesados con siguiente acción, y alertas de abandono y renovación. [Zipper](https://www.joinzipper.com/features/crm) · [StudioGrowth](https://studiogrowth.com/features/fitness-crm/) · [Gleantap](https://gleantap.com/crm-for-fitness-studios-what-to-use-when-your-members-demand-more/)
+- **Coach:** agenda y lista de alumnos actualizadas, solicitudes de suplencia dirigidas a coaches aprobados (la primera aceptación se queda la clase), tarifas por clase y por alumno, y nómina según quién impartió realmente. [Arketa](https://www.arketa.com/features/staff-management) · [Arketa · suplencias](https://help.arketa.com/team/scheduling/subbing) · [Momence](https://help.momence.com/en/articles/12030073-staff-accounts-teachers-faq-s) · [Mindbody](https://www.mindbodyonline.com/business/staff-management)
+- **Retención:** recordatorios para reducir inasistencias, reportes de ocupación, abandono y retención por coach. [Nexibook](https://nexibookapp.com/en/blog/complete-guide-pilates-studio-software-2026/) · [Newage](https://newagesysit.com/blog/fitness-crm-must-have-features-for-us-gyms-personal-trainers-studio-owners/)
+
+## Hecho
+
+- [x] Agenda, reserva con créditos y cancelación con plazo.
+- [x] Clases recurrentes, choques de sala y coach, cancelación por el estudio con devolución.
+- [x] Lista de espera automática y ventana de reserva.
+- [x] Citas 1:1 con disponibilidad por coach.
+- [x] Recordatorios, inasistencias con penalización y bloqueo.
+- [x] Widget embebible y correos transaccionales.
+
+## Pendiente, en orden
+
+1. [ ] **Movimientos de créditos.** Registro inmutable de cada cargo, devolución, compra y ajuste: quién lo hizo, motivo y saldo resultante. Recepción ajusta saldos con motivo obligatorio y el alumno ve su historial.
+2. [ ] **Ficha del alumno (CRM).** `/equipo/alumnos/`: búsqueda, ficha con contacto, etiquetas, notas internas con autor y fecha, observaciones físicas, historial de reservas, citas, inasistencias y movimientos. Desde la ficha recepción inscribe al alumno en una clase o cita, con el mismo inventario que la web. El coach ve las observaciones y las notas de los inscritos en sus clases.
+3. [ ] **Perfil del alumno.** Editar nombre, correo y teléfono. Recuperar la contraseña por correo. Historial de clases pasadas. Consentimiento y deslinde configurables por el estudio, aceptados antes de la primera reserva y guardados con fecha.
+4. [ ] **Paquetes y membresías.** Catálogo con créditos, precio y vigencia, o pase ilimitado por periodo. Recepción registra la venta con método de pago y referencia. Los créditos vencen y se consume primero lo que vence antes. El alumno ve el catálogo, sus compras y sus vencimientos, y recibe aviso antes de que venzan. El pago en línea queda preparado para conectar Mercado Pago.
+5. [ ] **Cambio de horario.** El alumno cambia una reserva a otra clase con lugar en un solo paso y sin perder el crédito. Si falla, conserva la reserva original.
+6. [ ] **Suplencias y nómina del coach.** El coach pide suplente y se avisa a los coaches habilitados; el primero que acepta se queda la clase y los alumnos reciben el aviso del cambio. Recepción configura la tarifa por clase y por alumno y ve la nómina del periodo según quién impartió. El coach ve sus clases impartidas y su liquidación.
+7. [ ] **Reportes del estudio.** Ocupación por clase, coach y franja horaria, asistencias e inasistencias, altas, ventas, alumnos sin visitas en 30 días y paquetes por vencer. Exportación CSV.
+8. [ ] **Interesados y clase de prueba.** Formulario público de clase de prueba. Embudo con estado y siguiente acción en recepción. Conversión a alumno al registrarse con el mismo correo.
+9. [ ] **Marca y contacto del estudio.** Nombre, color de acento, logotipo, dirección, WhatsApp e Instagram editables desde recepción, sin variables de entorno. Se reflejan en el portal y en los correos.
+10. [ ] **Calendario.** Archivo `.ics` y enlace de suscripción para las reservas del alumno y la agenda del coach.
+11. [ ] **Mensajes.** Recepción escribe a los inscritos de una clase o a una etiqueta. Queda registro del envío.
+12. [ ] **Elección de reformer.** Mapa de equipos por sala. El alumno elige su máquina y el coach ve quién está en cada una.
+
+## Reglas de cada entrega
+
+- Pruebas nuevas para el flujo principal y los permisos de cada vista. `python manage.py test` y `makemigrations --check` en verde antes de publicar.
+- Migraciones que no borren datos existentes.
+- Revisión visual en las vistas locales de alumno, coach y recepción.
+- README y este backlog actualizados en el mismo commit.
