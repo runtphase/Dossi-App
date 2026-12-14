@@ -13,6 +13,8 @@ from .models import (
     Booking,
     CreditMovement,
     CoachProfile,
+    Lead,
+    LeadNote,
     Lesson,
     Package,
     Penalty,
@@ -50,6 +52,7 @@ class PolicyAdmin(admin.ModelAdmin):
                                  "waitlist_size", "slot_minutes"]}),
         ("Cancelaciones", {"fields": ["class_cancel_hours", "appointment_cancel_hours"]}),
         ("Recordatorios", {"fields": ["reminder_hours", "expiry_notice_days"]}),
+        ("Clase de prueba", {"fields": ["trial_enabled"]}),
         ("Inasistencias", {"fields": ["no_show_credits", "no_show_limit",
                                       "no_show_window_days", "no_show_block_days"]}),
         ("Consentimiento", {"fields": ["waiver_text", "waiver_updated"]}),
@@ -546,3 +549,22 @@ class SubRequestAdmin(admin.ModelAdmin):
             staffing.withdraw(sub, request.user)
             count += 1
         self.message_user(request, f"Solicitudes retiradas: {count}.")
+
+
+class LeadNoteInline(admin.TabularInline):
+    model = LeadNote
+    extra = 0
+    readonly_fields = ("created", "author", "text")
+
+    def has_add_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(Lead)
+class LeadAdmin(admin.ModelAdmin):
+    list_display = ("name", "email", "phone", "source", "status", "next_action",
+                    "next_action_on", "created")
+    list_filter = ("status", "source", "created")
+    search_fields = ("name", "email", "phone")
+    readonly_fields = ("user", "trial", "created", "updated")
+    inlines = [LeadNoteInline]

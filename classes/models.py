@@ -160,6 +160,10 @@ class Policy(models.Model):
         "texto, se le pide aceptarlo de nuevo. Vacío lo desactiva.",
     )
     waiver_updated = models.DateTimeField("Última versión", null=True, blank=True)
+    trial_enabled = models.BooleanField(
+        "Formulario público de clase de prueba", default=True,
+        help_text="Muestra «Clase de prueba» a quien visita el portal sin cuenta.",
+    )
     expiry_notice_days = models.PositiveIntegerField(
         "Días antes del vencimiento de un paquete para avisar al alumno (0 lo desactiva)",
         default=7,
@@ -733,3 +737,75 @@ class SubRequest(models.Model):
 
     def __str__(self):
         return f"{self.lesson} · {self.original_coach}"
+
+
+class Lead(models.Model):
+    """Persona interesada, normalmente desde el formulario de clase de prueba."""
+
+    STATUSES = [
+        ("nuevo", "Nuevo"),
+        ("contactado", "Contactado"),
+        ("agendado", "Clase de prueba agendada"),
+        ("asistio", "Asistió a la prueba"),
+        ("convertido", "Alumno"),
+        ("perdido", "Perdido"),
+    ]
+    OPEN = ["nuevo", "contactado", "agendado", "asistio"]
+    SOURCES = [
+        ("web", "Formulario web"),
+        ("recepcion", "Recepción"),
+        ("telefono", "Teléfono o WhatsApp"),
+        ("redes", "Redes sociales"),
+        ("referido", "Recomendación"),
+    ]
+    name = models.CharField("Nombre", max_length=120)
+    email = models.EmailField("Correo", blank=True)
+    phone = models.CharField("Teléfono", max_length=30, blank=True)
+    message = models.TextField("Mensaje", blank=True)
+    preferred = models.ForeignKey(
+        Lesson, verbose_name="Clase que le interesa", null=True, blank=True,
+        on_delete=models.SET_NULL, related_name="+",
+    )
+    source = models.CharField("Origen", max_length=12, choices=SOURCES, default="web")
+    status = models.CharField("Estado", max_length=12, choices=STATUSES, default="nuevo")
+    next_action = models.CharField("Siguiente acción", max_length=160, blank=True)
+    next_action_on = models.DateField("Fecha de la siguiente acción", null=True, blank=True)
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, verbose_name="Cuenta", null=True, blank=True,
+        on_delete=models.SET_NULL, related_name="leads",
+    )
+    trial = models.ForeignKey(
+        Booking, verbose_name="Clase de prueba", null=True, blank=True,
+        on_delete=models.SET_NULL, related_name="+",
+    )
+    created = models.DateTimeField("Alta", default=timezone.now)
+    updated = models.DateTimeField("Actualizado", auto_now=True)
+
+    class Meta:
+        ordering = ["-created", "-pk"]
+        verbose_name = "interesado"
+
+    def __str__(self):
+        return self.name
+
+    @property
+    def overdue(self):
+        return bool(
+            self.next_action_on
+            and self.status in self.OPEN
+            and self.next_action_on < timezone.localdate()
+        )
+
+
+class LeadNote(models.Model):
+    lead = models.ForeignKey(Lead, on_delete=models.CASCADE, related_name="notes")
+    author = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+        related_name="+",
+    )
+    text = models.TextField("Nota")
+    created = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["-created", "-pk"]
+        verbose_name = "seguimiento"

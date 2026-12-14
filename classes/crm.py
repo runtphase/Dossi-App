@@ -6,11 +6,12 @@ from django.contrib import messages
 from django.contrib.admin.views.decorators import staff_member_required
 from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import permission_required
+from django.core.exceptions import PermissionDenied
 from django.db.models import Count, Max, Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
-from . import credits, packages
+from . import credits, leads, packages
 from .booking import (
     BookingError,
     book_appointment,
@@ -24,6 +25,8 @@ from .models import (
     Appointment,
     Booking,
     CreditMovement,
+    Lead,
+    LeadNote,
     Lesson,
     Package,
     Penalty,
@@ -410,6 +413,7 @@ def attach_coach_info(records):
     ids = {record.user_id for record in records}
     policy = Policy.current()
     now = timezone.now()
+    trials = leads.trial_bookings([r.pk for r in records if hasattr(r, "lesson_id")])
     profiles = {
         p.user_id: p
         for p in StudentProfile.objects.filter(user_id__in=ids).prefetch_related("tags")
@@ -422,6 +426,7 @@ def attach_coach_info(records):
         record.coach_notes = notes.get(record.user_id, [])[:3]
         record.waiver_pending = needs_waiver(record.user, policy)
         record.renew = renewal_hint(record.user, now)
+        record.trial = record.pk in trials and hasattr(record, "lesson_id")
     return records
 
 
@@ -438,3 +443,119 @@ def renewal_hint(user, now):
         last = max(lot.expires for lot in lots)
         return f"Su paquete vence el {timezone.localtime(last):%d/%m}"
     return ""
+
+
+class LeadForm(forms.ModelForm):
+    class Meta:
+        model = Lead
+        fields = ["name", "email", "phone", "source", "message"]
+
+
+class FollowUpForm(forms.ModelForm):
+    class Meta:
+        model = Lead
+        fields = ["status", "next_action", "next_action_on"]
+        widgets = {"next_action_on": forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d")}
+
+
+def trial_lessons(user=None):
+    now = timezone.now()
+    lessons = Lesson.objects.filter(
+        cancelled=False, starts__gt=now, starts__lt=now + timedelta(days=14)
+    )
+    if user is not None:
+        lessons = lessons.exclude(bookings__user=user, bookings__active=True)
+    return [lesson for lesson in lessons_with_places(lessons) if lesson.free]
+
+
+@desk
+@permission_required("classes.view_lead", raise_exception=True)
+def lead_list(request):
+    leads.sync_trials()
+    status = request.GET.get("estado", "abiertos")
+    people = Lead.objects.select_related("preferred", "user")
+    if status == "abiertos":
+        people = people.filter(status__in=Lead.OPEN).order_by("next_action_on", "-created")
+    elif status in dict(Lead.STATUSES):
+        people = people.filter(status=status)
+    query = request.GET.get("q", "").strip()
+    if query:
+        people = people.filter(Q(name__icontains=query) | Q(email__icontains=query)
+                               | Q(phone__icontains=query))
+    if request.method == "POST":
+        if not request.user.has_perm("classes.add_lead"):
+            raise PermissionDenied
+        form = LeadForm(request.POST)
+        if form.is_valid():
+            data = form.cleaned_data
+            lead = leads.capture(data["name"], data["email"], data["phone"], data["message"],
+                                 source=data["source"], actor=request.user)
+            messages.success(request, f"Interesado registrado: {lead.name}.")
+            return redirect("lead", pk=lead.pk)
+    else:
+        form = LeadForm(initial={"source": "telefono"})
+    return render(request, "leads.html", {
+        "people": people[:200], "funnel": leads.funnel(), "status": status, "query": query,
+        "form": form,
+    })
+
+
+@desk
+@permission_required("classes.view_lead", raise_exception=True)
+def lead(request, pk):
+    leads.sync_trials()
+    record = get_object_or_404(Lead.objects.select_related("user", "preferred", "trial__lesson"), pk=pk)
+    return render(request, "lead.html", {
+        "lead": record,
+        "follow": FollowUpForm(instance=record),
+        "notes": record.notes.select_related("author"),
+        "lessons": trial_lessons(record.user),
+    })
+
+
+@desk
+@permission_required("classes.change_lead", raise_exception=True)
+@require_POST
+def lead_follow(request, pk):
+    record = get_object_or_404(Lead, pk=pk)
+    before = record.get_status_display()
+    form = FollowUpForm(request.POST, instance=record)
+    if form.is_valid():
+        form.save()
+        if record.get_status_display() != before:
+            LeadNote.objects.create(lead=record, author=request.user,
+                                    text=f"Estado: {before} → {record.get_status_display()}.")
+        messages.success(request, "Seguimiento guardado.")
+    else:
+        messages.error(request, "Revisa el estado y la fecha.")
+    return redirect("lead", pk=pk)
+
+
+@desk
+@permission_required("classes.change_lead", raise_exception=True)
+@require_POST
+def lead_note(request, pk):
+    record = get_object_or_404(Lead, pk=pk)
+    text = request.POST.get("text", "").strip()
+    if text:
+        LeadNote.objects.create(lead=record, author=request.user, text=text)
+        if record.status == "nuevo":
+            record.status = "contactado"
+            record.save(update_fields=["status", "updated"])
+    return redirect("lead", pk=pk)
+
+
+@desk
+@permission_required("classes.change_lead", raise_exception=True)
+@permission_required("classes.change_booking", raise_exception=True)
+@require_POST
+def lead_trial(request, pk):
+    record = get_object_or_404(Lead, pk=pk)
+    lesson = get_object_or_404(Lesson, pk=request.POST.get("clase") or 0)
+    try:
+        leads.schedule_trial(record, lesson, request.user, request,
+                             courtesy=request.POST.get("cortesia") == "on")
+        messages.success(request, f"Clase de prueba agendada en {lesson.title}.")
+    except (leads.LeadError, credits.InsufficientCredits) as error:
+        messages.error(request, str(error) or "No se pudo agendar.")
+    return redirect("lead", pk=pk)

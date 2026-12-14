@@ -116,6 +116,9 @@ def activate(purchase, actor=None, starts=None, payment_id="", now=None):
             purchase.user, purchase.credits, "compra", purchase.name,
             actor=actor, purchase=purchase, now=now,
         )
+    from .leads import convert
+
+    convert(purchase.user, f"Compró {purchase.name}.")
     validity = f" Vence el {when(purchase.expires)}." if purchase.expires else ""
     what = (
         "Tu pase ilimitado ya está activo." if purchase.unlimited

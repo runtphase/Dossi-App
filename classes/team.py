@@ -12,10 +12,11 @@ from django.urls import reverse
 import csv
 from django.contrib import messages
 from django.http import HttpResponse
-from .models import Appointment, Booking, Lesson, SubRequest, amount_label
+from .models import Appointment, Booking, Lead, Lesson, SubRequest, amount_label
 from .crm import attach_coach_info
 from .scheduling import set_attendance
 from . import reports, staffing
+from .leads import trial_bookings
 
 RECEPTION_DAYS = 14
 
@@ -225,6 +226,8 @@ def dashboard(request):
         request,
         "team.html",
         {
+            "trials": trial_bookings([b.pk for b in attendees]),
+            "open_leads": Lead.objects.filter(status__in=Lead.OPEN).count(),
             "sub_requests": SubRequest.objects.filter(
                 status="abierta", lesson__starts__gt=timezone.now(), lesson__cancelled=False
             ).select_related("lesson"),

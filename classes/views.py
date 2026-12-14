@@ -8,11 +8,12 @@ from django.contrib.auth import login
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.forms import UserCreationForm
 from django.db import transaction
-from django.http import HttpResponse
+from django.http import Http404, HttpResponse
 from django.views.decorators.csrf import csrf_exempt
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.formats import date_format
 from django.views.decorators.clickjacking import xframe_options_exempt
 from django.views.decorators.http import require_POST
 from .models import (
@@ -27,7 +28,7 @@ from .models import (
     Wallet,
     WaitlistEntry,
 )
-from . import credits, packages, payments
+from . import credits, leads, packages, payments
 from .booking import (
     BookingError,
     WaiverRequired,
@@ -58,6 +59,7 @@ def brand(request):
         "studio_name": settings.STUDIO_NAME,
         "teaches": teaches,
         "offers_appointments": Service.objects.filter(active=True).exists(),
+        "trial_enabled": not (user and user.is_authenticated) and Policy.current().trial_enabled,
     }
 
 
@@ -198,6 +200,7 @@ def signup(request):
             Wallet.objects.create(user=user)
             if form.cleaned_data.get("waiver"):
                 accept_waiver(user, form.policy)
+            leads.convert(user, "Se registró en el portal con el mismo correo.")
         login(request, user)
         return redirect("agenda")
     return render(request, "account.html", {"form": form, "signup": True})
@@ -560,3 +563,44 @@ def mercadopago(request):
         except payments.PaymentError:
             return HttpResponse(status=502)
     return HttpResponse("ok", content_type="text/plain")
+
+
+class TrialForm(forms.Form):
+    name = forms.CharField(label="Nombre", max_length=120)
+    email = forms.EmailField(label="Correo electrónico")
+    phone = forms.CharField(label="Teléfono o WhatsApp", max_length=30, required=False)
+    lesson = forms.ModelChoiceField(
+        label="Clase que te gustaría probar", queryset=Lesson.objects.none(), required=False,
+        empty_label="Me da igual, propónganme un horario",
+    )
+    message = forms.CharField(
+        label="¿Algo que debamos saber? (lesiones, experiencia, horarios)",
+        widget=forms.Textarea(attrs={"rows": 3}), required=False, max_length=1000,
+    )
+    website = forms.CharField(required=False, widget=forms.HiddenInput)  # trampa para bots
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        now = timezone.now()
+        self.fields["lesson"].queryset = Lesson.objects.filter(
+            cancelled=False, starts__gt=now, starts__lte=now + timedelta(days=14)
+        ).order_by("starts")
+        self.fields["lesson"].label_from_instance = lambda lesson: (
+            f"{date_format(timezone.localtime(lesson.starts), 'D j M · H:i')} · "
+            f"{lesson.title} con {lesson.coach}"
+        )
+
+
+def trial(request):
+    policy = Policy.current()
+    if not policy.trial_enabled:
+        raise Http404
+    form = TrialForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        data = form.cleaned_data
+        if not data["website"]:
+            leads.capture(
+                data["name"], data["email"], data["phone"], data["message"], data["lesson"]
+            )
+        return render(request, "trial_done.html", {"name": data["name"]})
+    return render(request, "trial.html", {"form": form})

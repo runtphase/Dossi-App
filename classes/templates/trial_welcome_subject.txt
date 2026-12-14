@@ -1,0 +1,1 @@
+{{ studio_name|default:"Estudio" }} · Tu clase de prueba y tu cuenta

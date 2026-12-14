@@ -1,0 +1,18 @@
+{% extends "base.html" %}{% block title %}{{ lead.name }}{% endblock %}{% block body %}
+<a class="back" href="{% url 'leads' %}">← Interesados</a>
+<p class="kicker">{{ lead.get_source_display }} · {{ lead.created|date:"j M Y H:i" }}{% if lead.email %} · {{ lead.email }}{% endif %}{% if lead.phone %} · {{ lead.phone }}{% endif %}</p>
+<h1>{{ lead.name }}</h1>
+<p class="taglist"><span class="tag">{{ lead.get_status_display }}</span>{% if lead.user %} <a href="{% url 'student' lead.user.pk %}">Ver ficha de alumno</a>{% endif %}</p>
+{% if lead.overdue %}<p class="notice warn">Acción atrasada: {{ lead.next_action }} ({{ lead.next_action_on|date:"j M" }}).</p>{% endif %}
+{% if lead.message %}<p class="notice">{{ lead.message|linebreaksbr }}</p>{% endif %}
+<div class="split"><section>
+{% if lead.trial %}<h2>Clase de prueba</h2><div class="row"><strong class="time">{{ lead.trial.lesson.starts|date:"d/m" }}<small>{{ lead.trial.lesson.starts|time:"H:i" }}</small></strong><div class="grow">{{ lead.trial.lesson.title }}<small>{{ lead.trial.lesson.coach }} · {{ lead.trial.lesson.room }}</small></div>{% if lead.trial.attended %}<span class="tag">Asistió</span>{% elif lead.trial.no_show %}<span class="tag warn">No se presentó</span>{% elif not lead.trial.active %}<span class="tag warn">Cancelada</span>{% endif %}</div>{% endif %}
+{% if perms.classes.change_lead and perms.classes.change_booking and lead.status != "convertido" %}<form class="card stack" method="post" action="{% url 'lead_trial' lead.pk %}">{% csrf_token %}<h3>{% if lead.trial %}Agendar otra clase de prueba{% else %}Agendar clase de prueba{% endif %}</h3>{% if lessons %}<select name="clase" required aria-label="Clase">{% for l in lessons %}<option value="{{ l.pk }}" {% if lead.preferred_id == l.pk %}selected{% endif %}>{{ l.starts|date:"D d/m H:i" }} · {{ l.title }} · {{ l.coach }} · {{ l.free }} plaza{{ l.free|pluralize }}</option>{% endfor %}</select><label><input type="checkbox" name="cortesia" checked> Regalar el crédito de esta clase</label><button>Agendar e inscribir</button><p class="muted">{% if lead.user %}Se inscribe con su cuenta.{% else %}Se crea su cuenta con su correo y le enviamos el enlace para elegir contraseña.{% endif %}</p>{% else %}<p class="muted">No hay clases con lugar en los próximos 14 días.</p>{% endif %}</form>{% endif %}
+<h2 class="spaced">Seguimiento</h2>
+{% if perms.classes.change_lead %}<form class="stack" method="post" action="{% url 'lead_note' lead.pk %}">{% csrf_token %}<textarea name="text" rows="2" required aria-label="Nota" placeholder="Llamada, mensaje, respuesta…"></textarea><button class="secondary">Añadir nota</button></form>{% endif %}
+{% for n in notes %}<div class="note"><small>{{ n.created|date:"j M Y H:i" }}{% if n.author %} · {{ n.author.username }}{% endif %}</small><p>{{ n.text|linebreaksbr }}</p></div>{% empty %}<p class="muted">Sin notas.</p>{% endfor %}
+</section><aside>
+{% if perms.classes.change_lead %}<form class="card stack" method="post" action="{% url 'lead_follow' lead.pk %}">{% csrf_token %}<h3>Estado y siguiente acción</h3>{{ follow.as_p }}<button>Guardar</button></form>{% endif %}
+{% if lead.preferred %}<div class="card"><h3>Pidió</h3><p>{{ lead.preferred.title }} · {{ lead.preferred.starts|date:"D j M H:i" }} con {{ lead.preferred.coach }}</p></div>{% endif %}
+</aside></div>
+{% endblock %}

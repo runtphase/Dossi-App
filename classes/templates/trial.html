@@ -1,0 +1,6 @@
+{% extends "base.html" %}{% block title %}Clase de prueba{% endblock %}{% block body %}
+<section class="account"><p class="kicker">{{ studio_name }}</p><h1>Clase de prueba</h1>
+<p>Déjanos tus datos y la clase que te gustaría probar. Te escribimos para confirmarla.</p>
+<form class="stack" method="post">{% csrf_token %}{{ form.as_p }}<button>Pedir mi clase de prueba</button></form>
+<p class="muted">¿Ya tienes cuenta? <a href="{% url 'login' %}">Entra</a> y reserva desde la agenda.</p></section>
+{% endblock %}

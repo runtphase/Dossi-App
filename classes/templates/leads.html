@@ -1,0 +1,9 @@
+{% extends "base.html" %}{% block title %}Interesados{% endblock %}{% block body %}
+<a class="back" href="{% url 'team' %}">← Recepción</a>
+<p class="kicker">Recepción · CRM</p><h1>Interesados</h1>
+<nav class="chips" aria-label="Embudo"><a href="?estado=abiertos" {% if status == "abiertos" %}aria-current="page"{% endif %}>En seguimiento</a>{% for key, label, count in funnel %}<a href="?estado={{ key }}" {% if status == key %}aria-current="page"{% endif %}>{{ label }} · {{ count }}</a>{% endfor %}</nav>
+<form class="filters search" method="get" role="search"><input type="hidden" name="estado" value="{{ status }}"><label>Buscar <input type="search" name="q" value="{{ query }}" placeholder="Nombre, correo o teléfono"></label><button>Buscar</button></form>
+<div class="split"><section>{% for p in people %}<a class="row" href="{% url 'lead' p.pk %}"><div class="grow"><strong>{{ p.name }}</strong><small>{{ p.get_source_display }} · {{ p.created|date:"j M" }}{% if p.email %} · {{ p.email }}{% endif %}{% if p.phone %} · {{ p.phone }}{% endif %}</small>{% if p.next_action %}<small class="{% if p.overdue %}observations{% endif %}">Siguiente: {{ p.next_action }}{% if p.next_action_on %} · {{ p.next_action_on|date:"j M" }}{% endif %}{% if p.overdue %} · atrasada{% endif %}</small>{% endif %}</div><span class="tag{% if p.status == 'perdido' %} warn{% endif %}">{{ p.get_status_display }}</span></a>{% empty %}<p class="empty">No hay interesados en esta etapa.</p>{% endfor %}</section>
+<aside>{% if perms.classes.add_lead %}<form class="card stack" method="post">{% csrf_token %}<h3>Registrar interesado</h3>{{ form.as_p }}<button>Registrar</button></form>{% endif %}
+<div class="card"><h3>Formulario público</h3><p>Comparte <a href="{% url 'trial' %}">{{ request.scheme }}://{{ request.get_host }}{% url 'trial' %}</a> en tu web y redes. Cada solicitud llega aquí como «Nuevo».</p></div></aside></div>
+{% endblock %}

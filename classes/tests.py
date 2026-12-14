@@ -1202,3 +1202,89 @@ class StudioReports(TestCase):
         self.assertIn("idle", self.client.get("/equipo/reportes/?csv=inactivos").content.decode())
         self.client.force_login(self.ana)
         self.assertContains(self.client.get("/coach/numeros/"), "Reformer")
+
+
+from .models import Lead
+from . import leads as funnel
+
+
+class LeadsAndTrials(TestCase):
+    def setUp(self):
+        users = get_user_model().objects
+        self.desk = users.create_user("desk", is_staff=True)
+        self.desk.user_permissions.set(Permission.objects.filter(codename__in=[
+            "view_lead", "add_lead", "change_lead", "change_booking", "view_studentprofile",
+        ]))
+        self.coach = users.create_user("ana", first_name="Ana")
+        self.lesson = Lesson.objects.create(
+            title="Reformer", coach="Ana", coach_account=self.coach, room="Sala 1",
+            capacity=3, mode="reformer", starts=timezone.now() + timedelta(days=1),
+        )
+
+    def test_public_form_dedupes_and_signup_converts(self):
+        self.assertContains(self.client.get("/"), "Clase de prueba")
+        self.assertContains(self.client.get("/clase-de-prueba/"), "Pedir mi clase de prueba")
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self.client.post("/clase-de-prueba/", {
+                "name": "Marta Gil", "email": "Marta@Example.com", "phone": "555",
+                "lesson": self.lesson.pk, "message": "Primera vez",
+            })
+        self.assertContains(response, "Gracias, Marta Gil")
+        self.assertIn("clase de prueba", mail.outbox[-1].subject)
+        self.client.post("/clase-de-prueba/", {"name": "Marta", "email": "marta@example.com"})
+        self.client.post("/clase-de-prueba/", {"name": "Bot", "email": "b@x.com", "website": "spam"})
+        lead = Lead.objects.get()
+        self.assertEqual((lead.email, lead.preferred, lead.status), ("marta@example.com", self.lesson, "nuevo"))
+        self.assertEqual(lead.notes.count(), 1)
+        self.client.post("/registro/", {
+            "username": "marta", "first_name": "Marta", "email": "marta@example.com",
+            "password1": "una-clave-larga-123", "password2": "una-clave-larga-123",
+        })
+        lead.refresh_from_db()
+        self.assertEqual((lead.status, lead.user.username), ("convertido", "marta"))
+
+    def test_reception_schedules_trial_and_purchase_converts(self):
+        lead = funnel.capture("Leo Paz", "leo@example.com", "555", source="telefono",
+                              actor=self.desk)
+        self.client.force_login(self.desk)
+        self.assertContains(self.client.get("/equipo/interesados/"), "Leo Paz")
+        self.client.post(f"/equipo/interesados/{lead.pk}/notas/", {"text": "Le llamé"})
+        lead.refresh_from_db()
+        self.assertEqual(lead.status, "contactado")
+        with self.captureOnCommitCallbacks(execute=True):
+            self.client.post(f"/equipo/interesados/{lead.pk}/prueba/",
+                             {"clase": self.lesson.pk, "cortesia": "on"})
+        lead.refresh_from_db()
+        self.assertEqual(lead.status, "agendado")
+        self.assertTrue(lead.trial.active)
+        self.assertEqual(lead.user.email, "leo@example.com")
+        self.assertEqual(ledger.balance(lead.user), 0)
+        subjects = [m.subject for m in mail.outbox]
+        self.assertTrue(any("Tu clase de prueba y tu cuenta" in s for s in subjects))
+        self.assertTrue(any("Reserva confirmada" in s for s in subjects))
+        Lesson.objects.filter(pk=self.lesson.pk).update(starts=timezone.now())
+        self.client.force_login(self.coach)
+        self.assertContains(self.client.get("/coach/"), "Clase de prueba")
+        Booking.objects.filter(pk=lead.trial_id).update(attended=True)
+        self.client.force_login(self.desk)
+        self.client.get("/equipo/interesados/")
+        lead.refresh_from_db()
+        self.assertEqual(lead.status, "asistio")
+        package = Package.objects.create(name="8 clases", credits=8, price=Decimal("1600"))
+        sell(lead.user, package, "efectivo")
+        lead.refresh_from_db()
+        self.assertEqual(lead.status, "convertido")
+
+    def test_full_trial_class_keeps_lead_unscheduled(self):
+        lead = funnel.capture("Eva", "eva@example.com")
+        Lesson.objects.filter(pk=self.lesson.pk).update(capacity=1)
+        other = get_user_model().objects.create_user("otro")
+        ledger.move(other, 1, "ajuste", "Alta")
+        book_lesson(other, self.lesson, other)
+        self.client.force_login(self.desk)
+        self.client.post(f"/equipo/interesados/{lead.pk}/prueba/",
+                         {"clase": self.lesson.pk, "cortesia": "on"})
+        lead.refresh_from_db()
+        self.assertEqual(lead.status, "nuevo")
+        self.assertIsNone(lead.trial)
+        self.assertFalse(get_user_model().objects.filter(email="eva@example.com").exists())

@@ -71,6 +71,9 @@ def seed():
                     "change_coachprofile",
                     "view_subrequest",
                     "change_subrequest",
+                    "view_lead",
+                    "add_lead",
+                    "change_lead",
                 ],
             )
         )
@@ -147,6 +150,18 @@ def seed():
             ).first()
             if later:
                 request_sub(later, luis, "Cita médica")
+        from classes.leads import capture
+        from classes.models import Lead
+
+        if not Lead.objects.exists():
+            capture("Marta Gil", "marta@example.com", "+52 55 8765 4321",
+                    "Nunca he hecho reformer. Tengo una lesión de hombro antigua.",
+                    Lesson.objects.filter(starts__gt=timezone.now()).first())
+            capture("Sofía León", "sofia@example.com", "+52 55 1111 2222",
+                    "Vi su Instagram", source="redes", actor=reception)
+            Lead.objects.filter(name="Sofía León").update(
+                status="contactado", next_action="Enviar horarios",
+                next_action_on=timezone.localdate() - timedelta(days=1))
         leo = users.get(username="leo")
         if not leo.purchases.exists():
             sell(leo, Package.objects.get(name="Mensual ilimitado"), "efectivo",
