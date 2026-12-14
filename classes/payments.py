@@ -11,7 +11,7 @@ import logging
 import urllib.request
 from decimal import Decimal
 from django.conf import settings
-from .models import Purchase
+from .models import Purchase, Studio
 from .packages import activate
 
 API = "https://api.mercadopago.com"
@@ -51,7 +51,7 @@ def checkout_url(purchase, return_url, notification_url):
         "items": [
             {
                 "id": str(purchase.package_id or purchase.pk),
-                "title": f"{settings.STUDIO_NAME} · {purchase.name}",
+                "title": f"{Studio.current().name} · {purchase.name}",
                 "quantity": 1,
                 "unit_price": float(purchase.price),
                 "currency_id": purchase.currency,

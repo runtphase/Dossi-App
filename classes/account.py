@@ -3,11 +3,13 @@
 from django import forms
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.contrib.auth.views import PasswordResetView
 from django.shortcuts import redirect, render
 from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
 from .models import Appointment, Booking, Policy, StudentProfile
 from .waiver import accept_waiver, needs_waiver
+from . import brand
 from .reports import student_activity
 
 
@@ -115,3 +117,11 @@ def waiver(request):
             "next": safe_next(request, ""),
         },
     )
+
+
+class StudioPasswordResetView(PasswordResetView):
+    """Recuperar contraseña con el nombre y el pie del estudio vigentes."""
+
+    def form_valid(self, form):
+        self.extra_email_context = brand.email_context()
+        return super().form_valid(form)

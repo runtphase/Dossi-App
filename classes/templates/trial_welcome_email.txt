@@ -1,7 +1,10 @@
 Hola {{ user.get_full_name|default:user.get_username }}:
 
-Agendamos tu clase de prueba en {{ studio_name }} y creamos tu cuenta ({{ user.get_username }}) para que veas tu reserva y la agenda del estudio. Elige tu contraseña con este enlace:
+Agendamos tu clase de prueba en {{ studio_name|safe }} y creamos tu cuenta ({{ user.get_username }}) para que veas tu reserva y la agenda del estudio. Elige tu contraseña con este enlace:
 
 {{ protocol }}://{{ domain }}{% url 'password_reset_confirm' uidb64=uid token=token %}
 
 Te enviamos en otro correo los datos de la clase. ¡Te esperamos!
+{% if studio_signature %}
+--
+{{ studio_signature|safe }}{% endif %}

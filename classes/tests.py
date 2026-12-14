@@ -1288,3 +1288,104 @@ class LeadsAndTrials(TestCase):
         self.assertEqual(lead.status, "nuevo")
         self.assertIsNone(lead.trial)
         self.assertFalse(get_user_model().objects.filter(email="eva@example.com").exists())
+
+
+from django.core.files.uploadedfile import SimpleUploadedFile
+from .models import Studio
+from .scheduling import notify
+
+PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 64
+
+
+class StudioBrand(TestCase):
+    def setUp(self):
+        users = get_user_model().objects
+        self.desk = users.create_user("desk", is_staff=True)
+        self.desk.user_permissions.set(Permission.objects.filter(
+            codename__in=["view_studio", "change_studio", "view_booking"]
+        ))
+        self.coach = users.create_user("ana", first_name="Ana")
+        self.student = users.create_user("lu", email="lu@example.com", password="una-clave-larga-123")
+        Lesson.objects.create(
+            title="Reformer", coach="Ana", coach_account=self.coach, room="Sala 1",
+            capacity=3, mode="reformer", starts=timezone.now() + timedelta(days=1),
+        )
+
+    def save_brand(self, **extra):
+        data = {
+            "name": "Dossi Pilates", "accent": "#7A3E9D", "address": "Av. Reforma 10",
+            "maps_url": "https://maps.example.com/dossi", "whatsapp": "+52 55 1234 5678",
+            "instagram": "@dossi.pilates", "email": "hola@example.com", "phone": "55 1234 5678",
+        }
+        data.update(extra)
+        self.client.force_login(self.desk)
+        return self.client.post("/equipo/marca/", data)
+
+    def test_reception_edits_brand_and_every_view_shows_it(self):
+        self.client.force_login(self.student)
+        self.assertEqual(self.client.get("/equipo/marca/").status_code, 302)
+        self.assertRedirects(self.save_brand(), "/equipo/marca/")
+        studio = Studio.current()
+        self.assertEqual((studio.name, studio.accent, studio.instagram),
+                         ("Dossi Pilates", "#7a3e9d", "dossi.pilates"))
+        self.assertContains(self.client.get("/equipo/"), "Marca y contacto")
+        for user, page in [(self.student, "/"), (self.coach, "/coach/"), (self.desk, "/equipo/")]:
+            self.client.force_login(user)
+            response = self.client.get(page)
+            self.assertContains(response, "Dossi Pilates")
+            self.assertContains(response, "--accent:#7a3e9d;--accent-text:#ffffff")
+            self.assertContains(response, 'href="https://wa.me/525512345678"')
+            self.assertContains(response, 'href="https://www.instagram.com/dossi.pilates/"')
+            self.assertContains(response, 'href="https://maps.example.com/dossi"')
+        self.client.logout()
+        self.assertContains(self.client.get("/widget/"), "--accent:#7a3e9d")
+        with self.captureOnCommitCallbacks(execute=True):
+            notify(self.student, "Prueba", "Hola")
+        message = mail.outbox[-1]
+        self.assertEqual(message.subject, "Dossi Pilates · Prueba")
+        self.assertIn("Av. Reforma 10\nWhatsApp +52 55 1234 5678 · Instagram @dossi.pilates", message.body)
+
+    def test_invalid_values_are_rejected(self):
+        response = self.save_brand(accent="rojo", whatsapp="abc", instagram="no válido")
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Usa un color como #212320.")
+        self.assertEqual(Studio.current().accent, "#212320")
+
+    def test_logo_upload_is_checked_and_served(self):
+        svg = SimpleUploadedFile("logo.svg", b"<svg onload='x'></svg>", "image/svg+xml")
+        self.assertContains(self.save_brand(logo_file=svg), "Sube una imagen PNG, JPG o WebP.")
+        big = SimpleUploadedFile("logo.png", PNG + b"\x00" * 300 * 1024, "image/png")
+        self.assertContains(self.save_brand(logo_file=big), "pesa más de 300 KB")
+        self.assertEqual(self.client.get("/marca/logo/").status_code, 404)
+        self.save_brand(logo_file=SimpleUploadedFile("logo.png", PNG, "image/png"))
+        studio = Studio.current()
+        self.assertEqual((studio.logo_type, studio.logo_version), ("image/png", 1))
+        self.assertContains(self.client.get("/"), f'src="/marca/logo/?v=1"')
+        self.client.logout()
+        logo = self.client.get("/marca/logo/?v=1")
+        self.assertEqual((logo["Content-Type"], logo["X-Content-Type-Options"]), ("image/png", "nosniff"))
+        self.assertIn("immutable", logo["Cache-Control"])
+        self.assertEqual(logo.content, PNG)
+        self.save_brand(remove_logo="on")
+        self.assertEqual(Studio.current().logo_version, 2)
+        self.assertEqual(self.client.get("/marca/logo/").status_code, 404)
+        self.assertNotContains(self.client.get("/"), "/marca/logo/")
+
+    def test_read_only_reception_and_password_email(self):
+        self.save_brand(name="Dossi & Co")
+        viewer = get_user_model().objects.create_user("viewer", is_staff=True)
+        viewer.user_permissions.set(Permission.objects.filter(codename="view_studio"))
+        self.client.force_login(viewer)
+        page = self.client.get("/equipo/marca/")
+        self.assertContains(page, "no cambiarlos")
+        self.assertEqual(self.client.post("/equipo/marca/", {"name": "X"}).status_code, 403)
+        self.client.logout()
+        with self.captureOnCommitCallbacks(execute=True):
+            self.client.post("/cuenta/recuperar/", {"email": "lu@example.com"})
+        message = mail.outbox[-1]
+        self.assertEqual(message.subject, "Dossi & Co · Recupera tu contraseña")
+        self.assertIn("--\nDossi & Co\nAv. Reforma 10", message.body)
+
+    def test_light_accent_uses_dark_text(self):
+        self.assertEqual(Studio(accent="#f5e6c8").accent_text, "#1b1c1a")
+        self.assertEqual(Studio(accent="#212320").accent_text, "#ffffff")

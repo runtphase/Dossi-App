@@ -1,7 +1,6 @@
 from datetime import timedelta
 from django import forms
 from django.contrib import admin, messages
-from django.conf import settings
 from django.db import transaction
 from django.shortcuts import redirect
 from django.utils.html import format_html, format_html_join
@@ -23,11 +22,13 @@ from .models import (
     SubRequest,
     Series,
     Service,
+    Studio,
     Tag,
     Wallet,
     WaitlistEntry,
 )
 from . import credits, packages, staffing
+from .brand import StudioForm
 from .scheduling import (
     blocked_until,
     cancel_lesson,
@@ -40,8 +41,37 @@ from .scheduling import (
     when,
 )
 
-admin.site.site_header = settings.STUDIO_NAME
 admin.site.index_title = "Recepción"
+_each_context = admin.site.each_context
+
+
+def studio_context(request):
+    """Cabecera de la administración con el nombre que recepción eligió."""
+    context = _each_context(request)
+    name = Studio.current().name
+    context.update(site_header=name, site_title=name)
+    return context
+
+
+admin.site.each_context = studio_context
+
+
+@admin.register(Studio)
+class StudioAdmin(admin.ModelAdmin):
+    form = StudioForm
+    fieldsets = [
+        ("Marca", {"fields": ["name", "accent", "logo_file", "remove_logo"]}),
+        ("Contacto", {"fields": ["address", "maps_url", "whatsapp", "instagram", "email", "phone"]}),
+    ]
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+    def changelist_view(self, request, extra_context=None):
+        return redirect("admin:classes_studio_change", Studio.current().pk)
 
 
 @admin.register(Policy)

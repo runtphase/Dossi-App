@@ -2,13 +2,12 @@
 
 import re
 import secrets
-from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.contrib.auth.forms import PasswordResetForm
 from django.core.mail import send_mail
 from django.db import transaction
 from django.utils import timezone
-from . import credits
+from . import brand, credits
 from .models import Lead, LeadNote, Wallet
 
 
@@ -19,10 +18,9 @@ class LeadError(Exception):
 def _mail(address, subject, body):
     if not address:
         return
-    name = settings.STUDIO_NAME
+    full_subject, full_body = brand.subject(subject), brand.body(body)
     transaction.on_commit(
-        lambda: send_mail(f"{name} · {subject}", f"{body}\n\n{name}", None, [address],
-                          fail_silently=True)
+        lambda: send_mail(full_subject, full_body, None, [address], fail_silently=True)
     )
 
 
@@ -109,13 +107,14 @@ def ensure_account(lead, request=None):
             profile.save(update_fields=["phone"])
         if request is not None:
             form = PasswordResetForm({"email": user.email})
+            context = brand.email_context()
             if form.is_valid():
                 transaction.on_commit(lambda: form.save(
                     request=request,
                     use_https=request.is_secure(),
                     subject_template_name="trial_welcome_subject.txt",
                     email_template_name="trial_welcome_email.txt",
-                    extra_email_context={"studio_name": settings.STUDIO_NAME},
+                    extra_email_context=context,
                 ))
     lead.user = user
     lead.save(update_fields=["user", "updated"])

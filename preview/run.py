@@ -74,6 +74,8 @@ def seed():
                     "view_lead",
                     "add_lead",
                     "change_lead",
+                    "view_studio",
+                    "change_studio",
                 ],
             )
         )
@@ -162,6 +164,14 @@ def seed():
             Lead.objects.filter(name="Sofía León").update(
                 status="contactado", next_action="Enviar horarios",
                 next_action_on=timezone.localdate() - timedelta(days=1))
+        from classes.models import Studio
+
+        Studio.objects.filter(pk=Studio.current().pk, address="").update(
+            accent="#2f5d50", address="Av. Álvaro Obregón 120, Roma Norte, CDMX",
+            maps_url="https://maps.google.com/?q=Roma+Norte+CDMX",
+            whatsapp="+52 55 1234 5678", instagram="estudio.pilates",
+            email="hola@example.com",
+        )
         leo = users.get(username="leo")
         if not leo.purchases.exists():
             sell(leo, Package.objects.get(name="Mensual ilimitado"), "efectivo",

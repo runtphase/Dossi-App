@@ -1,13 +1,12 @@
 """Reglas de agenda: ventana de reserva, conflictos, series, lista de espera y citas."""
 
 from datetime import datetime, timedelta
-from django.conf import settings
 from django.core.mail import send_mail
 from django.db import transaction
 from django.db.models import Count, Q
 from django.utils import timezone
 from django.utils.formats import date_format
-from . import credits
+from . import brand, credits
 from .models import Appointment, Booking, Lesson, Penalty, Policy
 
 
@@ -19,11 +18,11 @@ def notify(user, subject, body):
     """Envía el correo cuando la transacción se confirma, solo si hay dirección."""
     if not user.email:
         return
-    name = settings.STUDIO_NAME
+    full_subject, full_body = brand.subject(subject), brand.body(body)
     transaction.on_commit(
         lambda: send_mail(
-            f"{name} · {subject}",
-            f"{body}\n\n{name}",
+            full_subject,
+            full_body,
             None,
             [user.email],
             fail_silently=True,

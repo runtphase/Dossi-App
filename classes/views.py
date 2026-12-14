@@ -2,7 +2,6 @@ import json
 from datetime import date, datetime, timedelta
 from urllib.parse import quote, urlencode
 from django import forms
-from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import login
 from django.contrib.auth.decorators import login_required
@@ -25,6 +24,7 @@ from .models import (
     Package,
     Purchase,
     Service,
+    Studio,
     Wallet,
     WaitlistEntry,
 )
@@ -55,8 +55,10 @@ from .scheduling import (
 def brand(request):
     user = getattr(request, "user", None)
     teaches = bool(user and user.is_authenticated and is_coach(user))
+    studio = Studio.current()
     return {
-        "studio_name": settings.STUDIO_NAME,
+        "studio": studio,
+        "studio_name": studio.name,
         "teaches": teaches,
         "offers_appointments": Service.objects.filter(active=True).exists(),
         "trial_enabled": not (user and user.is_authenticated) and Policy.current().trial_enabled,
@@ -604,3 +606,16 @@ def trial(request):
             )
         return render(request, "trial_done.html", {"name": data["name"]})
     return render(request, "trial.html", {"form": form})
+
+
+def studio_logo(request):
+    studio = Studio.objects.filter(pk=1).exclude(logo_type="").first()
+    if studio is None or not studio.logo:
+        raise Http404
+    response = HttpResponse(bytes(studio.logo), content_type=studio.logo_type)
+    response["X-Content-Type-Options"] = "nosniff"
+    response["Cache-Control"] = (
+        "public, max-age=31536000, immutable"
+        if request.GET.get("v") == str(studio.logo_version) else "no-cache"
+    )
+    return response

@@ -1,4 +1,3 @@
-from django.conf import settings
 from django.contrib import admin
 from django.contrib.auth import views as auth
 from django.contrib.auth.views import LoginView, LogoutView
@@ -21,6 +20,8 @@ urlpatterns = [
     path("equipo/", team.dashboard, name="team"),
     path("equipo/nomina/", team.payroll, name="payroll"),
     path("equipo/reportes/", team.studio_reports, name="reports"),
+    path("equipo/marca/", team.studio_brand, name="studio_brand"),
+    path("marca/logo/", views.studio_logo, name="studio_logo"),
     path("equipo/alumnos/", crm.students, name="students"),
     path("equipo/interesados/", crm.lead_list, name="leads"),
     path("equipo/interesados/<int:pk>/", crm.lead, name="lead"),
@@ -103,11 +104,10 @@ urlpatterns = [
     ),
     path(
         "cuenta/recuperar/",
-        auth.PasswordResetView.as_view(
+        account.StudioPasswordResetView.as_view(
             template_name="password_form.html",
             email_template_name="password_reset_email.txt",
             subject_template_name="password_reset_subject.txt",
-            extra_email_context={"studio_name": settings.STUDIO_NAME},
             success_url="/cuenta/recuperar/enviado/",
         ),
         name="password_reset",

@@ -1,0 +1,7 @@
+{% extends "base.html" %}{% block title %}Marca y contacto{% endblock %}{% block body %}
+<a class="back" href="{% url 'team' %}">← Recepción</a>
+<p class="kicker">Recepción</p><h1>Marca y contacto</h1>
+<p class="muted">El nombre, el color, el logotipo y los datos de contacto aparecen en el portal de alumnos y coaches, en la agenda que publicas en tu sitio y al pie de todos los correos.</p>
+<div class="split"><section>{% if can_edit %}<form class="card stack" method="post" enctype="multipart/form-data">{% csrf_token %}{{ form.as_p }}<button>Guardar</button></form>{% else %}<p class="muted">Puedes consultar estos datos, pero no cambiarlos.</p>{% endif %}</section>
+<section class="card"><h2>Así se ve</h2><div class="brand-preview">{% if studio.logo_type %}<img class="logo" src="{% url 'studio_logo' %}?v={{ studio.logo_version }}" alt="{{ studio.name }}">{% else %}<strong>{{ studio.name }}</strong>{% endif %}<span class="button">Reservar</span><span><span class="swatch" style="background:{{ studio.accent }}"></span> {{ studio.accent }}</span></div>
+<h3 class="spaced">Pie de los correos</h3><pre class="signature">{{ studio.signature }}</pre></section></div>{% endblock %}

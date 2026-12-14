@@ -1,7 +1,7 @@
 {% load static %}<!doctype html>
 <html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Agenda · {{ studio_name }}</title>
-<link rel="stylesheet" href="{% static 'studio.css' %}"></head>
+<link rel="stylesheet" href="{% static 'studio.css' %}">{% include "_brand_style.html" %}</head>
 <body class="embedded"><main>
 <section class="intro"><div><p class="kicker">{{ studio_name }}</p><h2>{{ day|date:"l j F"|capfirst }}</h2></div></section>
 {% include "_schedule.html" %}

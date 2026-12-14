@@ -4,7 +4,7 @@ from django.conf import settings
 from django.db import models
 from django.utils import timezone
 from django.core.exceptions import ValidationError
-from django.core.validators import MinValueValidator
+from django.core.validators import MinValueValidator, RegexValidator
 
 
 class Lesson(models.Model):
@@ -809,3 +809,81 @@ class LeadNote(models.Model):
     class Meta:
         ordering = ["-created", "-pk"]
         verbose_name = "seguimiento"
+
+
+HEX_COLOR = RegexValidator(r"^#[0-9a-fA-F]{6}$", "Usa un color como #212320.")
+HANDLE = RegexValidator(r"^[A-Za-z0-9._]{1,30}$", "Solo el usuario, sin @ ni enlace.")
+
+
+class Studio(models.Model):
+    """Marca y contacto del estudio. Hay un único registro."""
+
+    name = models.CharField("Nombre del estudio", max_length=80)
+    accent = models.CharField(
+        "Color de acento", max_length=7, default="#212320", validators=[HEX_COLOR],
+        help_text="Botones y selección. Formato #RRGGBB.",
+    )
+    logo = models.BinaryField("Logotipo", blank=True, null=True, editable=False)
+    logo_type = models.CharField(max_length=20, blank=True, editable=False)
+    logo_version = models.PositiveIntegerField(default=0, editable=False)
+    address = models.CharField("Dirección", max_length=200, blank=True)
+    maps_url = models.URLField("Enlace al mapa", blank=True)
+    whatsapp = models.CharField(
+        "WhatsApp", max_length=20, blank=True,
+        validators=[RegexValidator(r"^\+?[0-9 ]{8,20}$", "Número con lada, por ejemplo +52 55 1234 5678.")],
+    )
+    instagram = models.CharField("Instagram", max_length=30, blank=True, validators=[HANDLE])
+    email = models.EmailField("Correo de contacto", blank=True)
+    phone = models.CharField("Teléfono", max_length=30, blank=True)
+
+    class Meta:
+        verbose_name = "marca y contacto"
+        verbose_name_plural = "marca y contacto"
+
+    def __str__(self):
+        return self.name
+
+    @classmethod
+    def current(cls):
+        """El registro del estudio, sin cargar los bytes del logotipo."""
+        studio = cls.objects.defer("logo").filter(pk=1).first()
+        if studio is None:
+            cls.objects.get_or_create(pk=1, defaults={"name": settings.STUDIO_NAME})
+            studio = cls.objects.defer("logo").get(pk=1)
+        return studio
+
+    @property
+    def whatsapp_url(self):
+        digits = "".join(ch for ch in self.whatsapp if ch.isdigit())
+        return f"https://wa.me/{digits}" if digits else ""
+
+    @property
+    def instagram_url(self):
+        return f"https://www.instagram.com/{self.instagram}/" if self.instagram else ""
+
+    @property
+    def accent_text(self):
+        """Blanco o casi negro, el que contraste más con el acento."""
+        r, g, b = (int(self.accent[i:i + 2], 16) / 255 for i in (1, 3, 5))
+
+        def channel(c):
+            return c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4
+
+        luminance = 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b)
+        return "#ffffff" if (1.05 / (luminance + 0.05)) >= ((luminance + 0.05) / 0.05) else "#1b1c1a"
+
+    def signature(self):
+        """Pie de los correos con el nombre y los datos de contacto."""
+        lines = [self.name]
+        if self.address:
+            lines.append(self.address)
+        contact = [
+            part for part in [
+                f"WhatsApp {self.whatsapp}" if self.whatsapp else "",
+                f"Instagram @{self.instagram}" if self.instagram else "",
+                self.email, self.phone,
+            ] if part
+        ]
+        if contact:
+            lines.append(" · ".join(contact))
+        return "\n".join(lines)

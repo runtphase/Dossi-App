@@ -12,11 +12,12 @@ from django.urls import reverse
 import csv
 from django.contrib import messages
 from django.http import HttpResponse
-from .models import Appointment, Booking, Lead, Lesson, SubRequest, amount_label
+from .models import Appointment, Booking, Lead, Lesson, Studio, SubRequest, amount_label
 from .crm import attach_coach_info
 from .scheduling import set_attendance
 from . import reports, staffing
 from .leads import trial_bookings
+from .brand import StudioForm
 
 RECEPTION_DAYS = 14
 
@@ -397,3 +398,20 @@ def coach_reports(request):
             **month_links(first),
         },
     )
+
+
+@staff_member_required(login_url="/entrar/")
+@permission_required("classes.view_studio", raise_exception=True)
+def studio_brand(request):
+    studio = Studio.current()
+    can_edit = request.user.has_perm("classes.change_studio")
+    form = StudioForm(instance=studio)
+    if request.method == "POST":
+        if not can_edit:
+            raise PermissionDenied
+        form = StudioForm(request.POST, request.FILES, instance=studio)
+        if form.is_valid():
+            form.save()
+            messages.success(request, "Guardamos la marca y los datos de contacto.")
+            return redirect("studio_brand")
+    return render(request, "brand.html", {"form": form, "can_edit": can_edit})
