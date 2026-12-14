@@ -15,7 +15,7 @@ from django.http import HttpResponse
 from .models import Appointment, Booking, Lesson, SubRequest, amount_label
 from .crm import attach_coach_info
 from .scheduling import set_attendance
-from . import staffing
+from . import reports, staffing
 
 RECEPTION_DAYS = 14
 
@@ -279,3 +279,118 @@ def appointment_attendance(request, pk):
     set_attendance(appointment, attendance_param(request), request.user)
     day = timezone.localdate(appointment.starts)
     return redirect(f"/equipo/?dia={day.isoformat()}")
+
+
+def csv_response(filename, header, rows):
+    response = HttpResponse(content_type="text/csv; charset=utf-8")
+    response["Content-Disposition"] = f'attachment; filename="{filename}.csv"'
+    response.write("\ufeff")
+    writer = csv.writer(response)
+    writer.writerow(header)
+    writer.writerows(rows)
+    return response
+
+
+def local(moment, pattern="%Y-%m-%d %H:%M"):
+    return timezone.localtime(moment).strftime(pattern) if moment else ""
+
+
+REPORT_CSV = {
+    "ocupacion": "Ocupación",
+    "asistencia": "Asistencia",
+    "altas": "Altas",
+    "ventas": "Ventas",
+    "inactivos": "Sin visitas",
+    "vencimientos": "Paquetes por vencer",
+}
+
+
+def report_csv(section, first, last, lessons):
+    stamp = f"{first}-{last}"
+    if section == "ocupacion":
+        rows = []
+        for label, key in [("Clase", reports.by_class), ("Coach", reports.by_coach),
+                           ("Franja", reports.by_hour)]:
+            rows += [[label, r["label"], r["lessons"], r["capacity"], r["booked"], r["rate"]]
+                     for r in reports.occupancy(lessons, key)]
+        return csv_response(f"ocupacion-{stamp}", ["Grupo", "Valor", "Clases", "Plazas",
+                                                   "Reservas", "Ocupación %"], rows)
+    if section == "asistencia":
+        rows = [[local(lesson.starts), lesson.title, lesson.coach, lesson.booked, lesson.came,
+                 lesson.missed, lesson.booked - lesson.came - lesson.missed]
+                for lesson in lessons if lesson.starts <= timezone.now()]
+        return csv_response(f"asistencia-{stamp}", ["Fecha", "Clase", "Coach", "Inscritos",
+                                                    "Asistieron", "Faltaron", "Sin marcar"], rows)
+    if section == "altas":
+        rows = [[local(u.date_joined), u.get_username(), u.get_full_name(), u.email]
+                for u in reports.signups(first, last)]
+        return csv_response(f"altas-{stamp}", ["Alta", "Usuario", "Nombre", "Correo"], rows)
+    if section == "ventas":
+        rows = [[local(p.created), p.user.get_username(), p.name, f"{p.price:.2f}", p.currency,
+                 p.get_method_display(), p.reference, p.actor.get_username() if p.actor else ""]
+                for p in reports.sales(first, last)["list"]]
+        return csv_response(f"ventas-{stamp}", ["Fecha", "Alumno", "Paquete", "Importe",
+                                                "Moneda", "Método", "Referencia", "Registró"], rows)
+    if section == "inactivos":
+        rows = [[u.get_username(), u.get_full_name(), u.email,
+                 getattr(getattr(u, "profile", None), "phone", ""), local(u.last_visit, "%Y-%m-%d"),
+                 u.wallet.credits if hasattr(u, "wallet") else 0]
+                for u in reports.inactive()]
+        return csv_response("sin-visitas", ["Usuario", "Nombre", "Correo", "Teléfono",
+                                            "Última visita", "Créditos"], rows)
+    rows = [[p.user.get_username(), p.name, local(p.expires, "%Y-%m-%d"),
+             "ilimitado" if p.unlimited else p.remaining]
+            for p in reports.expiring()]
+    return csv_response("por-vencer", ["Alumno", "Paquete", "Vence", "Créditos por usar"], rows)
+
+
+@staff_member_required(login_url="/entrar/")
+@permission_required("classes.view_booking", raise_exception=True)
+def studio_reports(request):
+    first, last = staffing.period(request.GET)
+    lessons = list(reports.lessons_in(first, last))
+    section = request.GET.get("csv")
+    if section in REPORT_CSV:
+        return report_csv(section, first, last, lessons)
+    return render(
+        request,
+        "reports.html",
+        {
+            "first": first,
+            "last": last,
+            "query": request.GET.urlencode(),
+            "sections": REPORT_CSV,
+            "by_class": reports.occupancy(lessons, reports.by_class),
+            "by_coach": reports.occupancy(lessons, reports.by_coach),
+            "by_hour": reports.occupancy(lessons, reports.by_hour),
+            "overall": reports.occupancy(lessons, lambda lesson: "Total"),
+            "attendance": reports.attendance(lessons),
+            "signups": reports.signups(first, last),
+            "sales": reports.sales(first, last),
+            "inactive": reports.inactive(),
+            "expiring": reports.expiring(),
+            "active_students": reports.active_students(),
+            **month_links(first),
+        },
+    )
+
+
+@login_required
+def coach_reports(request):
+    if not staffing.is_coach(request.user):
+        raise PermissionDenied
+    first, last = staffing.period(request.GET)
+    lessons = list(reports.lessons_in(first, last, coach=request.user))
+    return render(
+        request,
+        "coach_reports.html",
+        {
+            "first": first,
+            "last": last,
+            "by_class": reports.occupancy(lessons, reports.by_class),
+            "by_hour": reports.occupancy(lessons, reports.by_hour),
+            "overall": reports.occupancy(lessons, lambda lesson: "Total"),
+            "attendance": reports.attendance(lessons),
+            **month_links(first),
+        },
+    )

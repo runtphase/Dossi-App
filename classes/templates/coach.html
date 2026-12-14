@@ -3,7 +3,7 @@
 {% block body %}
 <p class="kicker">Coach · {{ user.get_full_name|default:user.username }}</p>
 <h1>Mis clases</h1>
-<p class="links"><a href="{% url 'coach_pay' %}">Mi liquidación</a></p>
+<p class="links"><a href="{% url 'coach_pay' %}">Mi liquidación</a> · <a href="{% url 'coach_reports' %}">Mis números</a></p>
 {% if to_cover %}<section class="card"><h2>Suplencias disponibles</h2>{% for r in to_cover %}<div class="row"><strong>{{ r.lesson.starts|date:"d/m" }}<small>{{ r.lesson.starts|time:"H:i" }}</small></strong><div class="grow">{{ r.lesson.title }}<small>{{ r.lesson.room }} · {{ r.lesson.minutes }} min · en lugar de {{ r.original_coach }}{% if r.reason %} · {{ r.reason }}{% endif %}</small></div><form method="post" action="{% url 'coach_take_sub' r.pk %}">{% csrf_token %}<button>Tomar la clase</button></form></div>{% endfor %}<p class="muted">La primera persona que acepta se queda la clase y avisamos a los alumnos del cambio.</p></section>{% endif %}
 <div class="split">
   <section><h2>Agenda personal</h2>

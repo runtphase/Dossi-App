@@ -659,3 +659,30 @@ details.inline form {
 .row.actions details.inline[open] + details.inline {
   margin-left: auto;
 }
+.report {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 15px;
+}
+.report th,
+.report td {
+  text-align: left;
+  padding: 10px 6px;
+  border-bottom: 1px solid #e3e4dd;
+}
+.report th {
+  font-weight: 500;
+  color: #62645e;
+  font-size: 13px;
+}
+.meter {
+  display: inline-block;
+  width: 60px;
+  height: 6px;
+  border-radius: 3px;
+  vertical-align: middle;
+  background: linear-gradient(90deg, #33452f var(--fill), #e3e4dd var(--fill));
+}
+.stats b.small {
+  font-size: 20px;
+}

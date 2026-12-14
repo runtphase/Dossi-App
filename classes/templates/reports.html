@@ -1,0 +1,18 @@
+{% extends "base.html" %}{% block title %}Reportes{% endblock %}{% block body %}
+<a class="back" href="{% url 'team' %}">← Recepción</a>
+<p class="kicker">Recepción · {{ active_students }} alumno{{ active_students|pluralize }} con reservas en los últimos 30 días</p><h1>Reportes</h1>
+{% include "_pay_period.html" %}
+<p class="links">Descargar CSV: {% for key, label in sections.items %}<a href="?{{ query }}{% if query %}&amp;{% endif %}csv={{ key }}">{{ label }}</a>{% if not forloop.last %} · {% endif %}{% endfor %}</p>
+{% include "_attendance_summary.html" %}
+<div class="split"><section>
+<h2>Ocupación por clase</h2>{% include "_occupancy.html" with rows=by_class heading="Clase" %}
+<h2 class="spaced">Por coach</h2>{% include "_occupancy.html" with rows=by_coach heading="Coach" %}
+<h2 class="spaced">Por franja horaria</h2>{% include "_occupancy.html" with rows=by_hour heading="Hora" %}
+</section><aside>
+<section class="card"><h3>Ventas · {{ sales.count }} · {{ sales.total }}</h3>{% for r in sales.by_package %}<p class="movement"><span>{{ r.label }}<small>{{ r.count }} venta{{ r.count|pluralize }}</small></span><b>{{ r.amount }}</b></p>{% empty %}<p class="muted">Sin ventas en el periodo.</p>{% endfor %}{% if sales.by_method %}<p class="muted">{% for r in sales.by_method %}{{ r.label }}: {{ r.amount }}{% if not forloop.last %} · {% endif %}{% endfor %}</p>{% endif %}</section>
+<section class="card"><h3>Altas · {{ signups|length }}</h3>{% for u in signups|slice:":10" %}<p class="movement"><span><a href="{% url 'student' u.pk %}">{{ u.get_full_name|default:u.username }}</a><small>{{ u.date_joined|date:"j M" }}</small></span></p>{% empty %}<p class="muted">Sin altas en el periodo.</p>{% endfor %}</section>
+<section class="card"><h3>Paquetes por vencer · {{ expiring|length }}</h3>{% for p in expiring|slice:":15" %}<p class="movement"><span><a href="{% url 'student' p.user.pk %}">{{ p.user.get_full_name|default:p.user.username }}</a><small>{{ p.name }} · {% if p.unlimited %}pase{% else %}{{ p.remaining }} crédito{{ p.remaining|pluralize }}{% endif %} · vence el {{ p.expires|date:"j M" }}</small></span></p>{% empty %}<p class="muted">Nada vence pronto.</p>{% endfor %}</section>
+<section class="card"><h3>Sin visitas en 30 días · {{ inactive|length }}</h3>{% for u in inactive|slice:":15" %}<p class="movement"><span><a href="{% url 'student' u.pk %}">{{ u.get_full_name|default:u.username }}</a><small>{% if u.last_visit %}última visita {{ u.last_visit|date:"j M" }}{% else %}nunca ha venido{% endif %}{% if u.profile.phone %} · {{ u.profile.phone }}{% endif %}{% if u.wallet %} · {{ u.wallet.credits }} crédito{{ u.wallet.credits|pluralize }}{% endif %}</small></span></p>{% empty %}<p class="muted">Todos tus alumnos vinieron o tienen reserva.</p>{% endfor %}</section>
+</aside></div>
+<p class="muted">Ocupación: reservas activas sobre plazas de las clases del periodo, incluidas las futuras. Asistencia: solo clases ya impartidas. Sin visitas y por vencer se calculan a hoy.</p>
+{% endblock %}

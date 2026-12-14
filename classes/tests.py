@@ -1143,3 +1143,62 @@ class SubstitutesAndPayroll(TestCase):
         csv_file = self.client.get("/equipo/nomina/?formato=csv").content.decode("utf-8-sig")
         self.assertIn("Luis", csv_file)
         self.assertIn("225.00", csv_file)
+
+
+from . import reports
+
+
+class StudioReports(TestCase):
+    def setUp(self):
+        users = get_user_model().objects
+        self.desk = users.create_user("desk", is_staff=True)
+        self.desk.user_permissions.set(Permission.objects.filter(codename="view_booking"))
+        self.ana = users.create_user("ana", first_name="Ana")
+        self.paula = users.create_user("paula", first_name="Paula")
+        self.leo = users.create_user("leo")
+        self.idle = users.create_user("idle", date_joined=timezone.now() - timedelta(days=90))
+        Wallet.objects.create(user=self.idle, credits=3)
+        now = timezone.now()
+        self.past = Lesson.objects.create(
+            title="Reformer", coach="Ana", coach_account=self.ana, room="Sala 1",
+            capacity=4, mode="reformer", starts=now - timedelta(hours=2),
+        )
+        self.future = Lesson.objects.create(
+            title="Mat", coach="Ana", coach_account=self.ana, room="Sala 2",
+            capacity=2, mode="mat", starts=now + timedelta(hours=3),
+        )
+        Booking.objects.create(lesson=self.past, user=self.paula, attended=True)
+        Booking.objects.create(lesson=self.past, user=self.leo, no_show=True)
+        Booking.objects.create(lesson=self.future, user=self.paula)
+        package = Package.objects.create(name="5 clases", credits=5, price=Decimal("800"),
+                                          validity_days=5)
+        sell(self.leo, package, "efectivo")
+
+    def test_numbers(self):
+        today = timezone.localdate()
+        lessons = list(reports.lessons_in(today - timedelta(days=1), today + timedelta(days=1)))
+        overall = reports.occupancy(lessons, lambda lesson: "Total")[0]
+        self.assertEqual((overall["booked"], overall["capacity"], overall["rate"]), (3, 6, 50))
+        mat = [r for r in reports.occupancy(lessons, reports.by_class) if r["label"] == "Mat"][0]
+        self.assertEqual(mat["rate"], 50)
+        summary = reports.attendance(lessons)
+        self.assertEqual((summary["came"], summary["missed"], summary["rate"]), (1, 1, 50))
+        self.assertEqual(reports.sales(today, today)["count"], 1)
+        self.assertEqual([u.username for u in reports.inactive()], ["idle"])
+        self.assertEqual([p.user for p in reports.expiring()], [self.leo])
+        self.assertEqual(reports.student_activity(self.paula)["total"], 1)
+
+    def test_pages_and_csv(self):
+        self.client.force_login(self.paula)
+        self.assertEqual(self.client.get("/equipo/reportes/").status_code, 302)
+        self.assertContains(self.client.get("/cuenta/"), "clases en total")
+        self.client.force_login(self.desk)
+        page = self.client.get("/equipo/reportes/")
+        self.assertContains(page, "Ocupación por clase")
+        self.assertContains(page, "$800.00")
+        for section in ["ocupacion", "asistencia", "altas", "ventas", "inactivos", "vencimientos"]:
+            response = self.client.get(f"/equipo/reportes/?csv={section}")
+            self.assertEqual(response["Content-Type"], "text/csv; charset=utf-8")
+        self.assertIn("idle", self.client.get("/equipo/reportes/?csv=inactivos").content.decode())
+        self.client.force_login(self.ana)
+        self.assertContains(self.client.get("/coach/numeros/"), "Reformer")

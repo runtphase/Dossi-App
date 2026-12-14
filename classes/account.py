@@ -8,6 +8,7 @@ from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
 from .models import Appointment, Booking, Policy, StudentProfile
 from .waiver import accept_waiver, needs_waiver
+from .reports import student_activity
 
 
 class AccountForm(forms.ModelForm):
@@ -78,6 +79,7 @@ def account(request):
             "profile": profile,
             "history": history[:50],
             "attended": sum(1 for item in history if item.attended),
+            "activity": student_activity(user, now),
             "waiver_on": bool(policy.waiver_text.strip()),
             "waiver_pending": needs_waiver(user, policy),
         },

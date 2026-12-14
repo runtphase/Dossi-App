@@ -1,5 +1,6 @@
 {% extends "base.html" %}{% block title %}Mi cuenta{% endblock %}{% block body %}
 <p class="kicker">{{ user.username }} · alumno desde {{ profile.created|date:"F Y" }}</p><h1>Mi cuenta</h1>
+<div class="stats"><div><b>{{ activity.month }}</b><small>clases este mes</small></div><div><b>{{ activity.total }}</b><small>clases en total</small></div>{% if activity.favorite %}<div><b class="small">{{ activity.favorite }}</b><small>tu clase más frecuente</small></div>{% endif %}</div>
 {% if waiver_pending %}<p class="notice warn">Para reservar necesitas aceptar el consentimiento del estudio. <a href="{% url 'waiver' %}">Leer y aceptar</a></p>{% endif %}
 <div class="split"><section>
 <h2>Mis datos</h2>

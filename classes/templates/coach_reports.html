@@ -1,0 +1,9 @@
+{% extends "base.html" %}{% block title %}Mis números{% endblock %}{% block body %}
+<a class="back" href="{% url 'coach' %}">← Mis clases</a>
+<p class="kicker">Coach · {{ user.get_full_name|default:user.username }}</p><h1>Mis números</h1>
+{% include "_pay_period.html" %}
+{% include "_attendance_summary.html" %}
+<h2>Por clase</h2>{% include "_occupancy.html" with rows=by_class heading="Clase" %}
+<h2 class="spaced">Por horario</h2>{% include "_occupancy.html" with rows=by_hour heading="Hora" %}
+<p class="muted">Ocupación: reservas activas sobre plazas de tus clases del periodo, incluidas las que aún no ocurren. Asistencia: solo clases ya impartidas.</p>
+{% endblock %}

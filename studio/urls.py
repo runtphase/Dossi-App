@@ -8,6 +8,7 @@ from classes import account, crm, team, views
 urlpatterns = [
     path("coach/", team.coach_dashboard, name="coach"),
     path("coach/liquidacion/", team.coach_pay, name="coach_pay"),
+    path("coach/numeros/", team.coach_reports, name="coach_reports"),
     path("coach/clases/<int:pk>/suplente/", team.coach_request_sub, name="coach_request_sub"),
     path("coach/suplencias/<int:pk>/retirar/", team.coach_withdraw_sub, name="coach_withdraw_sub"),
     path("coach/suplencias/<int:pk>/tomar/", team.coach_take_sub, name="coach_take_sub"),
@@ -19,6 +20,7 @@ urlpatterns = [
     ),
     path("equipo/", team.dashboard, name="team"),
     path("equipo/nomina/", team.payroll, name="payroll"),
+    path("equipo/reportes/", team.studio_reports, name="reports"),
     path("equipo/alumnos/", crm.students, name="students"),
     path("equipo/alumnos/<int:pk>/", crm.student, name="student"),
     path("equipo/alumnos/<int:pk>/ficha/", crm.update_profile, name="student_profile"),
