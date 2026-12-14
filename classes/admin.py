@@ -40,6 +40,7 @@ admin.site.index_title = "Recepción"
 
 @admin.register(Policy)
 class PolicyAdmin(admin.ModelAdmin):
+    readonly_fields = ("waiver_updated",)
     fieldsets = [
         ("Reservas", {"fields": ["booking_opens_days", "booking_closes_minutes",
                                  "waitlist_size", "slot_minutes"]}),
@@ -47,6 +48,7 @@ class PolicyAdmin(admin.ModelAdmin):
         ("Recordatorios", {"fields": ["reminder_hours"]}),
         ("Inasistencias", {"fields": ["no_show_credits", "no_show_limit",
                                       "no_show_window_days", "no_show_block_days"]}),
+        ("Consentimiento", {"fields": ["waiver_text", "waiver_updated"]}),
     ]
 
     def has_add_permission(self, request):

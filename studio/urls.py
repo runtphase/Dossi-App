@@ -1,7 +1,9 @@
+from django.conf import settings
 from django.contrib import admin
+from django.contrib.auth import views as auth
 from django.contrib.auth.views import LoginView, LogoutView
 from django.urls import path
-from classes import crm, team, views
+from classes import account, crm, team, views
 
 urlpatterns = [
     path("coach/", team.coach_dashboard, name="coach"),
@@ -56,6 +58,48 @@ urlpatterns = [
     path("widget/", views.widget, name="widget"),
     path("entrar/", LoginView.as_view(template_name="account.html"), name="login"),
     path("registro/", views.signup, name="signup"),
+    path("cuenta/", account.account, name="account"),
+    path("cuenta/consentimiento/", account.waiver, name="waiver"),
+    path(
+        "cuenta/contrasena/",
+        auth.PasswordChangeView.as_view(
+            template_name="password_form.html", success_url="/cuenta/contrasena/lista/"
+        ),
+        name="password_change",
+    ),
+    path(
+        "cuenta/contrasena/lista/",
+        auth.PasswordChangeDoneView.as_view(template_name="password_done.html"),
+        name="password_change_done",
+    ),
+    path(
+        "cuenta/recuperar/",
+        auth.PasswordResetView.as_view(
+            template_name="password_form.html",
+            email_template_name="password_reset_email.txt",
+            subject_template_name="password_reset_subject.txt",
+            extra_email_context={"studio_name": settings.STUDIO_NAME},
+            success_url="/cuenta/recuperar/enviado/",
+        ),
+        name="password_reset",
+    ),
+    path(
+        "cuenta/recuperar/enviado/",
+        auth.PasswordResetDoneView.as_view(template_name="password_done.html"),
+        name="password_reset_done",
+    ),
+    path(
+        "cuenta/recuperar/<uidb64>/<token>/",
+        auth.PasswordResetConfirmView.as_view(
+            template_name="password_form.html", success_url="/cuenta/recuperar/listo/"
+        ),
+        name="password_reset_confirm",
+    ),
+    path(
+        "cuenta/recuperar/listo/",
+        auth.PasswordResetCompleteView.as_view(template_name="password_done.html"),
+        name="password_reset_complete",
+    ),
     path("salir/", LogoutView.as_view(), name="logout"),
     path("recepcion/", admin.site.urls),
     path("health/", views.health),

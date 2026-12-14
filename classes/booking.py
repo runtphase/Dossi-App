@@ -7,6 +7,7 @@ from django.db import transaction
 from django.utils import timezone
 from . import credits
 from .models import Appointment, Booking, Policy
+from .waiver import needs_waiver
 from .scheduling import (
     blocked_until,
     free_slots,
@@ -20,6 +21,11 @@ from .scheduling import (
 
 class BookingError(Exception):
     pass
+
+
+class WaiverRequired(BookingError):
+    def __init__(self):
+        super().__init__("Antes de reservar, acepta el consentimiento del estudio.")
 
 
 def staff_name(user):
@@ -37,6 +43,8 @@ def book_lesson(user, lesson, actor, by_staff=False):
     if lesson.bookings.filter(user=user, active=True).exists():
         raise BookingError("Ya tiene una reserva en esta clase.")
     if not by_staff:
+        if needs_waiver(user, policy):
+            raise WaiverRequired
         until = blocked_until(user, policy)
         if until:
             raise BookingError(
@@ -104,6 +112,8 @@ def cancel_booking(booking, actor, refund=None, reason=""):
 def book_appointment(user, service, staff, starts, actor, by_staff=False):
     policy = Policy.current()
     if not by_staff:
+        if needs_waiver(user, policy):
+            raise WaiverRequired
         until = blocked_until(user, policy)
         if until:
             raise BookingError(

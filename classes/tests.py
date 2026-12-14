@@ -675,3 +675,82 @@ class StudioCRM(TestCase):
         self.assertEqual(ledger.balance(self.student), 3)
         self.client.post(self.base + "creditos/", {"delta": -9, "reason": "Error"})
         self.assertEqual(ledger.balance(self.student), 3)
+
+
+import re
+
+
+class StudentAccount(TestCase):
+    def setUp(self):
+        self.student = get_user_model().objects.create_user(
+            "paula", email="paula@example.com", password="clave-segura-123"
+        )
+        ledger.move(self.student, 3, "ajuste", "Alta")
+        self.lesson = Lesson.objects.create(
+            title="Reformer", coach="Ana", room="Sala 1", capacity=4, mode="reformer",
+            starts=timezone.now() + timedelta(days=1),
+        )
+
+    def test_edit_profile_and_history(self):
+        self.client.force_login(self.student)
+        self.client.post("/cuenta/", {
+            "first_name": "Paula", "last_name": "Ríos", "email": "p2@example.com",
+            "phone": "555", "emergency_contact": "Mamá 556", "observations": "Rodilla",
+        })
+        self.student.refresh_from_db()
+        self.assertEqual((self.student.first_name, self.student.email), ("Paula", "p2@example.com"))
+        self.assertEqual(StudentProfile.objects.get(user=self.student).observations, "Rodilla")
+        past = Lesson.objects.create(
+            title="Mat pasado", coach="Luis", room="Sala 2", capacity=4, mode="mat",
+            starts=timezone.now() - timedelta(days=3),
+        )
+        Booking.objects.create(lesson=past, user=self.student, attended=True)
+        page = self.client.get("/cuenta/")
+        self.assertContains(page, "Mat pasado")
+        self.assertContains(page, "1 asistencia")
+
+    def test_password_reset_by_email(self):
+        self.client.post("/cuenta/recuperar/", {"email": "paula@example.com"})
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertIn("Recupera tu contraseña", mail.outbox[0].subject)
+        link = re.search(r"https?://[^/]+(/cuenta/recuperar/\S+)", mail.outbox[0].body).group(1)
+        form = self.client.get(link, follow=True)
+        self.assertContains(form, "new_password1")
+        self.client.post(form.redirect_chain[-1][0], {
+            "new_password1": "otra-clave-larga-456", "new_password2": "otra-clave-larga-456",
+        })
+        self.assertTrue(self.client.login(username="paula", password="otra-clave-larga-456"))
+
+    def test_waiver_before_first_booking(self):
+        policy = Policy.current()
+        policy.waiver_text = "Declaro estar en condiciones de hacer ejercicio."
+        policy.save()
+        self.client.force_login(self.student)
+        response = self.client.post(f"/clases/{self.lesson.pk}/reservar/")
+        self.assertTrue(response["Location"].startswith("/cuenta/consentimiento/"))
+        self.assertFalse(Booking.objects.exists())
+        self.assertContains(self.client.get(response["Location"]), "condiciones de hacer ejercicio")
+        self.client.post("/cuenta/consentimiento/", {"acepto": "on", "next": f"/clases/{self.lesson.pk}/"})
+        profile = StudentProfile.objects.get(user=self.student)
+        self.assertIsNotNone(profile.waiver_accepted_at)
+        self.assertEqual(profile.waiver_text, policy.waiver_text)
+        self.client.post(f"/clases/{self.lesson.pk}/reservar/")
+        self.assertTrue(Booking.objects.filter(active=True).exists())
+        policy.waiver_text = "Versión 2 del consentimiento."
+        policy.save()
+        from .waiver import needs_waiver
+        self.assertTrue(needs_waiver(self.student))
+
+    def test_signup_requires_waiver_and_reception_bypasses_it(self):
+        Policy.objects.update_or_create(pk=1, defaults={"waiver_text": "Texto"})
+        Policy.current().save()
+        data = {"username": "nuevo", "first_name": "Leo", "email": "leo@example.com",
+                "password1": "clave-segura-789", "password2": "clave-segura-789"}
+        self.assertContains(self.client.post("/registro/", data), "Leí y acepto")
+        self.client.post("/registro/", {**data, "waiver": "on"})
+        leo = get_user_model().objects.get(username="nuevo")
+        self.assertIsNotNone(StudentProfile.objects.get(user=leo).waiver_accepted_at)
+        from .booking import book_lesson
+        desk = get_user_model().objects.create_user("desk", is_staff=True)
+        book_lesson(self.student, self.lesson, desk, by_staff=True)
+        self.assertTrue(Booking.objects.filter(user=self.student).exists())

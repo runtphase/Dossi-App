@@ -1,0 +1,5 @@
+{% extends "base.html" %}{% block title %}Consentimiento{% endblock %}{% block body %}
+<section class="account wide"><p class="kicker">{{ studio_name }}</p><h1>Consentimiento</h1>
+<div class="waiver-text">{{ policy.waiver_text|linebreaks }}</div>
+{% if pending %}<form method="post">{% csrf_token %}<input type="hidden" name="next" value="{{ next }}"><label class="check"><input type="checkbox" name="acepto" required> Leí y acepto el consentimiento</label><button>Aceptar y continuar</button></form>
+{% else %}<p class="muted">Lo aceptaste el {{ profile.waiver_accepted_at|date:"j \d\e F \d\e Y \a \l\a\s H:i" }}.</p><a class="button" href="{{ next|default:'/' }}">Continuar</a>{% endif %}</section>{% endblock %}

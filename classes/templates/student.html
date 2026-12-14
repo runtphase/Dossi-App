@@ -3,6 +3,7 @@
 <p class="kicker">{{ person.username }}{% if person.email %} · {{ person.email }}{% endif %}{% if profile.phone %} · {{ profile.phone }}{% endif %} · alta {{ profile.created|date:"j M Y" }}</p>
 <h1>{{ name }}</h1>
 <p class="taglist">{% for t in profile.tags.all %}<span class="tag">{{ t.name }}</span>{% endfor %}</p>
+{% if waiver_on %}{% if waiver_pending %}<p class="notice warn">Consentimiento pendiente: no puede reservar desde la web hasta aceptarlo.</p>{% else %}<p class="muted">Consentimiento aceptado el {{ profile.waiver_accepted_at|date:"j M Y H:i" }}.</p>{% endif %}{% endif %}
 {% if blocked %}<p class="notice warn">Reservas bloqueadas por inasistencias hasta el {{ blocked|date:"l j \d\e F H:i" }}. Recepción puede inscribirle igualmente.</p>{% endif %}
 {% if profile.observations %}<p class="notice"><strong>Observaciones para el coach:</strong> {{ profile.observations|linebreaksbr }}</p>{% endif %}
 <div class="stats"><div><b>{{ balance }}</b><small>créditos</small></div><div><b>{{ upcoming_count }}</b><small>próximas</small></div><div><b>{{ attended }}</b><small>asistencias</small></div><div><b>{{ no_shows }}</b><small>inasistencias</small></div></div>

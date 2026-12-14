@@ -129,6 +129,13 @@ class Policy(models.Model):
     no_show_block_days = models.PositiveIntegerField(
         "Días de bloqueo de reservas", default=7, validators=[MinValueValidator(1)]
     )
+    waiver_text = models.TextField(
+        "Consentimiento y deslinde",
+        blank=True,
+        help_text="El alumno lo acepta antes de su primera reserva. Si cambias el "
+        "texto, se le pide aceptarlo de nuevo. Vacío lo desactiva.",
+    )
+    waiver_updated = models.DateTimeField("Última versión", null=True, blank=True)
 
     class Meta:
         verbose_name = verbose_name_plural = "reglas de reserva"
@@ -138,6 +145,9 @@ class Policy(models.Model):
 
     def save(self, *args, **kwargs):
         self.pk = 1
+        previous = Policy.objects.filter(pk=1).values_list("waiver_text", flat=True).first()
+        if self.waiver_text.strip() and self.waiver_text != (previous or ""):
+            self.waiver_updated = timezone.now()
         super().save(*args, **kwargs)
 
     @classmethod
@@ -440,6 +450,10 @@ class StudentProfile(models.Model):
     )
     tags = models.ManyToManyField(Tag, verbose_name="Etiquetas", blank=True)
     created = models.DateTimeField("Alta", default=timezone.now)
+    waiver_accepted_at = models.DateTimeField(
+        "Consentimiento aceptado", null=True, blank=True
+    )
+    waiver_text = models.TextField("Texto aceptado", blank=True)
 
     class Meta:
         verbose_name = "ficha de alumno"

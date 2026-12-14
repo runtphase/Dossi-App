@@ -14,8 +14,10 @@ def seed():
     from django.utils import timezone
     from datetime import time
     from classes.credits import move
+    from classes.waiver import accept_waiver
     from classes.models import (
-        Availability, Booking, Lesson, Service, StaffNote, StudentProfile, Tag, Wallet,
+        Availability, Booking, Lesson, Policy, Service, StaffNote, StudentProfile, Tag,
+        Wallet,
     )
 
     call_command("migrate", interactive=False)
@@ -80,6 +82,15 @@ def seed():
             text="Prefiere el reformer junto a la ventana.",
             defaults={"author": reception, "for_coach": True},
         )
+        policy = Policy.current()
+        if not policy.waiver_text:
+            policy.waiver_text = (
+                "Declaro que estoy en condiciones de realizar actividad física y que "
+                "informaré al coach de cualquier lesión o condición.\n\n"
+                "Acepto la política de cancelación y de inasistencias del estudio."
+            )
+            policy.save()
+        accept_waiver(users.get(username="leo"), policy)
         service, _ = Service.objects.get_or_create(
             name="Sesión privada de reformer",
             defaults={

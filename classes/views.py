@@ -1,5 +1,5 @@
 from datetime import date, datetime, timedelta
-from urllib.parse import urlencode
+from urllib.parse import quote, urlencode
 from django import forms
 from django.conf import settings
 from django.contrib import messages
@@ -25,12 +25,14 @@ from .models import (
 )
 from .booking import (
     BookingError,
+    WaiverRequired,
     book_appointment,
     book_lesson,
     cancel_appointment as cancel_appointment_record,
     cancel_booking,
     staff_name,
 )
+from .waiver import accept_waiver, needs_waiver
 from .scheduling import (
     blocked_until,
     free_slots,
@@ -159,6 +161,7 @@ def detail(request, pk):
             and queue < policy.waitlist_size,
             "policy": policy,
             "blocked": blocked_until(user, policy) if user.is_authenticated else None,
+            "waiver_pending": user.is_authenticated and needs_waiver(user, policy),
         },
     )
 
@@ -170,7 +173,17 @@ class SignupForm(UserCreationForm):
     )
 
     class Meta(UserCreationForm.Meta):
-        fields = ("username", "email")
+        fields = ("username", "first_name", "email")
+        labels = {"first_name": "Nombre"}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.policy = Policy.current()
+        if self.policy.waiver_text.strip():
+            self.fields["waiver"] = forms.BooleanField(
+                label="Leí y acepto el consentimiento del estudio",
+                help_text=self.policy.waiver_text,
+            )
 
 
 def signup(request):
@@ -179,6 +192,8 @@ def signup(request):
         with transaction.atomic():
             user = form.save()
             Wallet.objects.create(user=user)
+            if form.cleaned_data.get("waiver"):
+                accept_waiver(user, form.policy)
         login(request, user)
         return redirect("agenda")
     return render(request, "account.html", {"form": form, "signup": True})
@@ -193,6 +208,8 @@ def reserve(request, pk):
         return redirect("mine")
     try:
         book_lesson(request.user, lesson, request.user)
+    except WaiverRequired:
+        return redirect(f"/cuenta/consentimiento/?next={reverse('detail', args=[pk])}")
     except BookingError as error:
         messages.error(request, str(error))
         return redirect("detail", pk=pk)
@@ -215,6 +232,8 @@ def join_waitlist(request, pk):
     policy = Policy.current()
     if lesson.bookings.filter(user=request.user, active=True).exists():
         return redirect("mine")
+    if needs_waiver(request.user, policy):
+        return redirect(f"/cuenta/consentimiento/?next={reverse('detail', args=[pk])}")
     blocked = blocked_until(request.user, policy)
     if blocked:
         messages.error(request, blocked_message(blocked))
@@ -374,6 +393,8 @@ def reserve_appointment(request, pk):
     back = f"{reverse('book_service', args=[pk])}?coach={staff.pk}&dia={timezone.localdate(starts).isoformat()}"
     try:
         appointment = book_appointment(request.user, service, staff, starts, request.user)
+    except WaiverRequired:
+        return redirect(f"/cuenta/consentimiento/?next={quote(back)}")
     except BookingError as error:
         messages.error(request, str(error))
         return redirect(back)

@@ -33,6 +33,7 @@ from .models import (
     WaitlistEntry,
 )
 from .scheduling import blocked_until, free_slots, lessons_with_places
+from .waiver import needs_waiver
 
 desk = staff_member_required(login_url="/entrar/")
 
@@ -194,6 +195,8 @@ def student(request, pk):
                 "booking__lesson", "appointment__service"
             )[:10],
             "blocked": blocked_until(person, policy),
+            "waiver_on": bool(policy.waiver_text.strip()),
+            "waiver_pending": needs_waiver(person, policy),
             "movements": CreditMovement.objects.filter(user=person).select_related(
                 "actor", "booking__lesson", "appointment__service"
             )[:15],
@@ -337,6 +340,7 @@ def attach_coach_info(records):
     observaciones, etiquetas y notas marcadas como visibles para coaches."""
     records = list(records)
     ids = {record.user_id for record in records}
+    policy = Policy.current()
     profiles = {
         p.user_id: p
         for p in StudentProfile.objects.filter(user_id__in=ids).prefetch_related("tags")
@@ -347,4 +351,5 @@ def attach_coach_info(records):
     for record in records:
         record.profile = profiles.get(record.user_id)
         record.coach_notes = notes.get(record.user_id, [])[:3]
+        record.waiver_pending = needs_waiver(record.user, policy)
     return records

@@ -578,3 +578,24 @@ details.inline form {
 .grow {
   flex: 1;
 }
+.account.wide {
+  max-width: 720px;
+}
+.waiver-text {
+  max-height: 50vh;
+  overflow-y: auto;
+  border: 1px solid #e3e4dd;
+  border-radius: 10px;
+  padding: 4px 18px;
+  margin-bottom: 18px;
+  background: #fbfbf9;
+}
+.check {
+  display: flex !important;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 14px;
+}
+.check input {
+  width: auto !important;
+}
