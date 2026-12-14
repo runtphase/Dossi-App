@@ -639,3 +639,23 @@ details.inline form {
 .spaced-form {
   margin: 12px 0 16px;
 }
+.row.actions {
+  flex-wrap: wrap;
+}
+.row.actions details.inline + details.inline {
+  margin-left: 0;
+}
+.row.actions details.inline[open] {
+  order: 1;
+  flex-basis: 100%;
+  margin-left: 0;
+}
+.row.actions details.inline select {
+  font: inherit;
+  padding: 6px 8px;
+  border: 1px solid #c9cbc4;
+  border-radius: 7px;
+}
+.row.actions details.inline[open] + details.inline {
+  margin-left: auto;
+}

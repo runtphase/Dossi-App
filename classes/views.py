@@ -35,6 +35,8 @@ from .booking import (
     book_lesson,
     cancel_appointment as cancel_appointment_record,
     cancel_booking,
+    can_change,
+    reschedule,
     staff_name,
 )
 from .waiver import accept_waiver, needs_waiver
@@ -348,6 +350,56 @@ def cancel(request, pk):
             else "Reserva cancelada fuera de plazo. Crédito consumido.",
         )
     return redirect("mine")
+
+
+def change_options(user, booking, policy, days=None):
+    """Clases con lugar y reserva abierta a las que se puede pasar la reserva."""
+    now = timezone.now()
+    booked = Booking.objects.filter(user=user, active=True).values_list("lesson_id", flat=True)
+    lessons = lessons_with_places(
+        Lesson.objects.filter(
+            cancelled=False,
+            starts__gt=now,
+            starts__lte=now + timedelta(days=days or policy.booking_opens_days),
+        )
+        .exclude(pk__in=booked)
+        .order_by("starts")
+    )
+    return [
+        lesson for lesson in lessons
+        if lesson.free and window_state(lesson.starts, policy) == "abierta"
+    ]
+
+
+@login_required
+def change(request, pk):
+    booking = get_object_or_404(
+        Booking.objects.select_related("lesson"), pk=pk, user=request.user, active=True
+    )
+    policy = Policy.current()
+    if request.method == "POST":
+        lesson = get_object_or_404(Lesson, pk=request.POST.get("clase") or 0)
+        try:
+            reschedule(booking, lesson, request.user)
+        except BookingError as error:
+            messages.error(request, f"{error} Tu reserva original sigue activa.")
+            return redirect("change", pk=pk)
+        messages.success(request, f"Listo: ahora estás en {lesson.title}, {when(lesson.starts)}.")
+        return redirect("mine")
+    allowed = can_change(booking, policy)
+    options = change_options(request.user, booking, policy) if allowed else []
+    same = [lesson for lesson in options if lesson.title == booking.lesson.title]
+    return render(
+        request,
+        "change.html",
+        {
+            "booking": booking,
+            "allowed": allowed,
+            "policy": policy,
+            "same": same,
+            "others": [lesson for lesson in options if lesson not in same],
+        },
+    )
 
 
 def services(request):

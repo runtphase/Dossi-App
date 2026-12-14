@@ -17,6 +17,7 @@ from .booking import (
     book_lesson,
     cancel_appointment,
     cancel_booking,
+    reschedule,
     staff_name,
 )
 from .models import (
@@ -267,6 +268,20 @@ def enroll(request, pk):
         messages.success(request, f"Inscripción confirmada en {lesson.title}.")
     except BookingError as error:
         messages.error(request, str(error))
+    return back(pk)
+
+
+@desk
+@permission_required("classes.change_booking", raise_exception=True)
+@require_POST
+def change_student_booking(request, pk, booking):
+    record = get_object_or_404(Booking, pk=booking, user_id=pk, active=True)
+    lesson = get_object_or_404(Lesson, pk=request.POST.get("clase") or 0)
+    try:
+        reschedule(record, lesson, request.user, by_staff=True)
+        messages.success(request, f"Reserva cambiada a {lesson.title}.")
+    except BookingError as error:
+        messages.error(request, f"{error} La reserva original sigue activa.")
     return back(pk)
 
 

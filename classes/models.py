@@ -87,6 +87,14 @@ class Booking(models.Model):
         on_delete=models.SET_NULL,
         related_name="bookings",
     )
+    moved_from = models.ForeignKey(
+        Lesson, verbose_name="Cambiada desde", null=True, blank=True,
+        on_delete=models.SET_NULL, related_name="+",
+    )
+    moved_to = models.ForeignKey(
+        Lesson, verbose_name="Cambiada a", null=True, blank=True,
+        on_delete=models.SET_NULL, related_name="+",
+    )
 
     class Meta:
         constraints = [

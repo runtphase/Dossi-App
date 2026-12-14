@@ -19,6 +19,11 @@ urlpatterns = [
     path("equipo/alumnos/<int:pk>/ficha/", crm.update_profile, name="student_profile"),
     path("equipo/alumnos/<int:pk>/notas/", crm.add_note, name="student_note"),
     path("equipo/alumnos/<int:pk>/inscribir/", crm.enroll, name="student_enroll"),
+    path(
+        "equipo/alumnos/<int:pk>/reservas/<int:booking>/cambiar/",
+        crm.change_student_booking,
+        name="student_change_booking",
+    ),
     path("equipo/alumnos/<int:pk>/citas/", crm.schedule_appointment, name="student_appointment"),
     path("equipo/alumnos/<int:pk>/creditos/", crm.adjust_credits, name="student_credits"),
     path("equipo/alumnos/<int:pk>/paquetes/", crm.sell_package, name="student_sell"),
@@ -55,6 +60,7 @@ urlpatterns = [
     path("clases/<int:pk>/espera/", views.join_waitlist, name="join_waitlist"),
     path("clases/<int:pk>/espera/salir/", views.leave_waitlist, name="leave_waitlist"),
     path("reservas/<int:pk>/cancelar/", views.cancel, name="cancel"),
+    path("reservas/<int:pk>/cambiar/", views.change, name="change"),
     path("citas/", views.services, name="services"),
     path("citas/<int:pk>/", views.book_service, name="book_service"),
     path(

@@ -953,3 +953,96 @@ class OnlinePayments(TestCase):
     def test_catalog_offers_online_purchase(self):
         self.assertContains(self.client.get("/paquetes/"), "Comprar en línea")
 
+
+
+from .booking import reschedule
+
+
+class Rescheduling(TestCase):
+    def setUp(self):
+        users = get_user_model().objects
+        self.student = users.create_user("paula", email="paula@example.com")
+        ledger.move(self.student, 1, "ajuste", "Alta")
+        self.coach = users.create_user("ana")
+        self.origin = self.lesson(days=1, coach_account=self.coach)
+        self.target = self.lesson(days=2, title="Reformer flow")
+        self.booking = book_lesson(self.student, self.origin, self.student)
+
+    def lesson(self, days, **extra):
+        fields = {"title": "Reformer", "coach": "Ana", "room": "Sala 1", "capacity": 2,
+                  "mode": "reformer", "starts": timezone.now() + timedelta(days=days)}
+        return Lesson.objects.create(**{**fields, **extra})
+
+    def test_student_changes_without_losing_the_credit(self):
+        self.client.force_login(self.student)
+        page = self.client.get(f"/reservas/{self.booking.pk}/cambiar/")
+        self.assertContains(page, "Reformer flow")
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self.client.post(
+                f"/reservas/{self.booking.pk}/cambiar/", {"clase": self.target.pk}
+            )
+        self.assertRedirects(response, "/reservas/")
+        self.booking.refresh_from_db()
+        new = Booking.objects.get(lesson=self.target)
+        self.assertEqual((self.booking.active, self.booking.moved_to), (False, self.target))
+        self.assertEqual((new.active, new.moved_from, new.credits), (True, self.origin, 1))
+        self.assertEqual(ledger.balance(self.student), 0)
+        self.assertIn("Cambio de horario", mail.outbox[-1].subject)
+        self.assertContains(self.client.get("/reservas/"), "cambiada desde")
+        cancel_booking(new, self.student)
+        self.assertEqual(ledger.balance(self.student), 1)
+
+    def test_failed_change_keeps_original(self):
+        other = get_user_model().objects.create_user("leo")
+        third = get_user_model().objects.create_user("eva")
+        for person in (other, third):
+            ledger.move(person, 1, "ajuste", "Alta")
+            book_lesson(person, self.target, person)
+        self.client.force_login(self.student)
+        self.client.post(f"/reservas/{self.booking.pk}/cambiar/", {"clase": self.target.pk})
+        self.booking.refresh_from_db()
+        self.assertTrue(self.booking.active)
+        self.assertIsNone(self.booking.moved_to)
+        self.assertEqual(ledger.balance(self.student), 0)
+        self.assertEqual(CreditMovement.objects.filter(user=self.student).count(), 2)
+
+    def test_pass_holder_moving_outside_the_pass_needs_a_credit(self):
+        package = Package.objects.create(name="Semana libre", unlimited=True, validity_days=7)
+        holder = get_user_model().objects.create_user("leo")
+        sell(holder, package, "cortesia")
+        Purchase.objects.update(expires=timezone.now() + timedelta(days=3))
+        booking = book_lesson(holder, self.origin, holder)
+        later = self.lesson(days=5)
+        with self.assertRaises(BookingError):
+            reschedule(booking, later, holder)
+        booking.refresh_from_db()
+        self.assertTrue(booking.active)
+        ledger.move(holder, 1, "ajuste", "Alta")
+        new = reschedule(booking, later, holder)
+        self.assertEqual((new.credits, ledger.balance(holder)), (1, 0))
+
+    def test_late_change_only_by_reception_and_waitlist_is_promoted(self):
+        Lesson.objects.filter(pk=self.origin.pk).update(starts=timezone.now() + timedelta(hours=2))
+        self.booking.refresh_from_db()
+        with self.assertRaises(BookingError):
+            reschedule(self.booking, self.target, self.student)
+        waiting = get_user_model().objects.create_user("leo")
+        ledger.move(waiting, 1, "ajuste", "Alta")
+        Lesson.objects.filter(pk=self.origin.pk).update(capacity=1)
+        WaitlistEntry.objects.create(lesson=self.origin, user=waiting)
+        desk = get_user_model().objects.create_user("desk", is_staff=True)
+        desk.user_permissions.set(Permission.objects.filter(
+            codename__in=["view_studentprofile", "change_booking"]))
+        self.client.force_login(desk)
+        page = self.client.get(f"/equipo/alumnos/{self.student.pk}/")
+        self.assertContains(page, "Cambiar reserva")
+        self.client.post(
+            f"/equipo/alumnos/{self.student.pk}/reservas/{self.booking.pk}/cambiar/",
+            {"clase": self.target.pk},
+        )
+        self.assertTrue(Booking.objects.get(lesson=self.target, user=self.student).active)
+        self.assertTrue(Booking.objects.get(lesson=self.origin, user=waiting).active)
+        self.client.force_login(self.coach)
+        Lesson.objects.filter(pk=self.target.pk).update(
+            coach_account=self.coach, starts=timezone.now() + timedelta(minutes=30))
+        self.assertContains(self.client.get(f"/coach/?clase={self.target.pk}"), "Cambió de horario")

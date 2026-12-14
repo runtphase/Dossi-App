@@ -31,7 +31,7 @@ def can_pay_lesson(user, lesson):
     return bool(active_pass(user, lesson.starts)) or credits.balance(user) >= 1
 
 
-def charge_lesson(user, lesson, defaults, reason="", actor=None):
+def charge_lesson(user, lesson, defaults, reason="", actor=None, moved_from=None):
     """Crea o reactiva la reserva y la cobra: con el pase vigente si lo hay, si no
     con 1 crédito. Lanza credits.InsufficientCredits si no alcanza."""
     pass_ = active_pass(user, lesson.starts)
@@ -40,7 +40,10 @@ def charge_lesson(user, lesson, defaults, reason="", actor=None):
     booking, _ = Booking.objects.update_or_create(
         user=user,
         lesson=lesson,
-        defaults={**defaults, "credits": 0 if pass_ else 1, "purchase": pass_},
+        defaults={
+            **defaults, "credits": 0 if pass_ else 1, "purchase": pass_,
+            "moved_from": moved_from, "moved_to": None,
+        },
     )
     if pass_ is None:
         credits.move(user, -1, "reserva", reason, actor=actor, booking=booking)

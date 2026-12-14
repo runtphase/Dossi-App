@@ -109,6 +109,78 @@ def cancel_booking(booking, actor, refund=None, reason=""):
     return refund
 
 
+def can_change(booking, policy=None, now=None):
+    """El alumno puede cambiar de horario mientras podría cancelar sin perder el
+    crédito. Recepción puede hacerlo hasta que empiece la clase."""
+    policy = policy or Policy.current()
+    now = now or timezone.now()
+    return booking.active and booking.lesson.starts - now >= timedelta(
+        hours=policy.class_cancel_hours
+    )
+
+
+@transaction.atomic
+def reschedule(booking, lesson, actor, by_staff=False):
+    """Pasa la reserva a otra clase en un solo paso. Devuelve el crédito o libera el
+    pase de la original y cobra la nueva con las mismas reglas que una reserva. Si
+    algo falla no cambia nada: el alumno conserva su reserva original."""
+    policy = Policy.current()
+    user, origin = booking.user, booking.lesson
+    if not booking.active:
+        raise BookingError("Esta reserva ya no está activa.")
+    if origin.starts <= timezone.now():
+        raise BookingError("La clase original ya comenzó.")
+    if lesson.pk == origin.pk:
+        raise BookingError("Elige una clase distinta.")
+    if not by_staff and not can_change(booking, policy):
+        raise BookingError(
+            f"Los cambios se hacen con al menos {policy.class_cancel_hours} horas de "
+            "anticipación. Contacta con recepción."
+        )
+    if lesson.cancelled or lesson.starts <= timezone.now():
+        raise BookingError("La clase nueva ya no admite reservas.")
+    if lesson.bookings.filter(user=user, active=True).exists():
+        raise BookingError("Ya tiene una reserva en esa clase.")
+    if not by_staff:
+        until = blocked_until(user, policy)
+        if until:
+            raise BookingError(
+                f"Por inasistencias acumuladas no puedes reservar hasta el {when(until)}."
+            )
+        if window_state(lesson.starts, policy) != "abierta":
+            raise BookingError("La reserva de esa clase no está abierta.")
+    if lesson.bookings.filter(active=True).count() >= lesson.capacity:
+        raise BookingError("Esa clase ya está completa.")
+    booking.active = False
+    booking.moved_to = lesson
+    booking.save(update_fields=["active", "moved_to"])
+    if booking.credits:
+        credits.move(
+            user, booking.credits, "devolucion", "Cambio de horario",
+            actor=actor, booking=booking,
+        )
+    try:
+        new = charge_lesson(
+            user, lesson, new_booking(lesson.starts, policy), "Cambio de horario",
+            actor, moved_from=origin,
+        )
+    except credits.InsufficientCredits:
+        raise BookingError(
+            "La clase nueva no está cubierta por el pase y no hay créditos para pagarla."
+        )
+    lesson.waitlist.filter(user=user).delete()
+    notify(
+        user,
+        "Cambio de horario confirmado",
+        f"{'Recepción cambió tu reserva' if by_staff else 'Cambiaste tu reserva'} de "
+        f"{origin.title} del {when(origin.starts)} a {lesson.title} del "
+        f"{when(lesson.starts)} con {lesson.coach} en {lesson.room}. "
+        f"Se cobró con {payment_label(new)}.",
+    )
+    promote_waitlist(origin)
+    return new
+
+
 @transaction.atomic
 def book_appointment(user, service, staff, starts, actor, by_staff=False):
     policy = Policy.current()

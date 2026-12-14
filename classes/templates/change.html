@@ -1,0 +1,11 @@
+{% extends "base.html" %}{% block title %}Cambiar de horario{% endblock %}{% block body %}
+<a class="back" href="{% url 'mine' %}">← Mis reservas</a>
+<p class="kicker">Tu reserva · {{ booking.lesson.starts|date:"l j F · H:i" }} · {{ booking.lesson.coach }}</p><h1>Cambiar de horario</h1>
+{% if not allowed %}<p class="notice warn">Los cambios se hacen con al menos {{ policy.class_cancel_hours }} horas de anticipación. Puedes cancelar la reserva o contactar con recepción.</p>
+{% else %}<p class="muted">Elige otra clase con lugar. Tu reserva de {{ booking.lesson.title }} se libera solo cuando la nueva queda confirmada, y {% if booking.purchase %}tu pase sigue cubriéndola si la fecha está dentro de su vigencia{% else %}el crédito pasa a la nueva clase{% endif %}.</p>
+<div class="split"><section>
+{% if same %}<h2>{{ booking.lesson.title }} en otro horario</h2>{% for l in same %}{% include "_change_option.html" %}{% endfor %}{% endif %}
+{% if others %}<h2 class="spaced">Otras clases</h2>{% for l in others %}{% include "_change_option.html" %}{% endfor %}{% endif %}
+{% if not same and not others %}<p class="empty">No hay otras clases con lugar y reserva abierta en este momento.</p>{% endif %}
+</section><aside class="card"><h2>Cómo funciona</h2><p>El cambio se hace en un solo paso. Si la clase nueva se llena antes de confirmar, conservas tu reserva original.</p><p>Si hay alguien en lista de espera para tu clase actual, le avisamos de que se liberó un lugar.</p></aside></div>{% endif %}
+{% endblock %}
