@@ -22,6 +22,7 @@ urlpatterns = [
     path("clases/<int:pk>/", views.detail, name="detail"),
     path("clases/<int:pk>/reservar/", views.reserve, name="reserve"),
     path("reservas/", views.mine, name="mine"),
+    path("reservas/creditos/", views.movements, name="movements"),
     path("clases/<int:pk>/espera/", views.join_waitlist, name="join_waitlist"),
     path("clases/<int:pk>/espera/salir/", views.leave_waitlist, name="leave_waitlist"),
     path("reservas/<int:pk>/cancelar/", views.cancel, name="cancel"),

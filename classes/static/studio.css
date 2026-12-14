@@ -453,3 +453,15 @@ h3 {
   background: #f9ece6;
   border-color: #efcfc1;
 }
+.places b {
+  display: block;
+  text-align: right;
+  font-weight: 550;
+  font-size: 17px;
+}
+.places .minus {
+  color: #7a3218;
+}
+.places .plus {
+  color: #33452f;
+}

@@ -7,6 +7,7 @@ from django.db import transaction
 from django.db.models import Count, Q
 from django.utils import timezone
 from django.utils.formats import date_format
+from . import credits
 from .models import Appointment, Booking, Lesson, Penalty, Policy, Wallet, WaitlistEntry
 
 
@@ -105,13 +106,12 @@ def promote_waitlist(lesson):
         wallet, _ = Wallet.objects.get_or_create(user=entry.user)
         if wallet.credits < 1 or blocked_until(entry.user, policy):
             continue
-        Booking.objects.update_or_create(
+        booking, _ = Booking.objects.update_or_create(
             user=entry.user,
             lesson=lesson,
             defaults=new_booking(lesson.starts, policy),
         )
-        wallet.credits -= 1
-        wallet.save(update_fields=["credits"])
+        credits.move(entry.user, -1, "reserva", "Desde la lista de espera", booking=booking)
         entry.delete()
         free -= 1
         promoted.append(entry.user)
@@ -134,9 +134,9 @@ def cancel_lesson(lesson):
     for booking in lesson.bookings.filter(active=True).select_related("user"):
         booking.active = False
         booking.save(update_fields=["active"])
-        wallet, _ = Wallet.objects.get_or_create(user=booking.user)
-        wallet.credits += 1
-        wallet.save(update_fields=["credits"])
+        credits.move(
+            booking.user, 1, "devolucion", "Clase cancelada por el estudio", booking=booking
+        )
         refunded += 1
         notify(
             booking.user,
@@ -436,11 +436,8 @@ def set_attendance(record, state, actor):
     record.save(update_fields=["attended", "no_show"])
     if not record.no_show:
         return
-    wallet, _ = Wallet.objects.get_or_create(user=record.user)
-    charged = min(policy.no_show_credits, wallet.credits)
-    if charged:
-        wallet.credits -= charged
-        wallet.save(update_fields=["credits"])
+    charged = min(policy.no_show_credits, credits.balance(record.user))
+    credits.move(record.user, -charged, "inasistencia", actor=actor, **{kind: record})
     Penalty.objects.create(
         user=record.user, credits=charged, created_by=actor, **{kind: record}
     )
@@ -468,7 +465,11 @@ def waive(penalty, actor):
     penalty.waived = True
     penalty.waived_by = actor
     penalty.save(update_fields=["waived", "waived_by"])
-    if penalty.credits:
-        wallet, _ = Wallet.objects.get_or_create(user=penalty.user)
-        wallet.credits += penalty.credits
-        wallet.save(update_fields=["credits"])
+    credits.move(
+        penalty.user,
+        penalty.credits,
+        "condonacion",
+        actor=actor,
+        booking=penalty.booking,
+        appointment=penalty.appointment,
+    )

@@ -13,6 +13,7 @@ def seed():
     from django.db import transaction
     from django.utils import timezone
     from datetime import time
+    from classes.credits import move
     from classes.models import Availability, Booking, Lesson, Service, Wallet
 
     call_command("migrate", interactive=False)
@@ -58,7 +59,8 @@ def seed():
             student, _ = users.get_or_create(
                 username=username, defaults={"first_name": name}
             )
-            Wallet.objects.get_or_create(user=student, defaults={"credits": 3})
+            if not Wallet.objects.filter(user=student).exists():
+                move(student, 3, "apertura", "Saldo de muestra")
             Booking.objects.get_or_create(user=student, lesson=first)
         service, _ = Service.objects.get_or_create(
             name="Sesión privada de reformer",

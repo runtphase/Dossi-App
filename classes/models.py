@@ -56,7 +56,9 @@ class Lesson(models.Model):
 
 
 class Wallet(models.Model):
-    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL, verbose_name="Alumno", on_delete=models.CASCADE
+    )
     credits = models.PositiveIntegerField("Créditos", default=0)
 
     class Meta:
@@ -347,3 +349,61 @@ class Penalty(models.Model):
         if self.booking_id:
             return f"{self.booking.lesson} · {timezone.localtime(self.booking.lesson.starts):%d/%m %H:%M}"
         return str(self.appointment)
+
+
+class CreditMovement(models.Model):
+    """Registro inmutable de cada cambio de saldo."""
+
+    KINDS = [
+        ("apertura", "Saldo inicial"),
+        ("ajuste", "Ajuste de recepción"),
+        ("compra", "Compra"),
+        ("reserva", "Reserva de clase"),
+        ("devolucion", "Devolución de clase"),
+        ("cita", "Reserva de cita"),
+        ("devolucion_cita", "Devolución de cita"),
+        ("inasistencia", "Penalización por inasistencia"),
+        ("condonacion", "Condonación de inasistencia"),
+    ]
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        verbose_name="Alumno",
+        on_delete=models.CASCADE,
+        related_name="credit_movements",
+    )
+    kind = models.CharField("Tipo", max_length=20, choices=KINDS)
+    delta = models.IntegerField("Créditos")
+    balance = models.PositiveIntegerField("Saldo resultante")
+    reason = models.CharField("Motivo", max_length=200, blank=True)
+    actor = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        verbose_name="Registrado por",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="+",
+    )
+    booking = models.ForeignKey(
+        Booking, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    appointment = models.ForeignKey(
+        Appointment, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    created = models.DateTimeField("Fecha", default=timezone.now)
+
+    class Meta:
+        ordering = ["-created", "-pk"]
+        verbose_name = "movimiento de créditos"
+        verbose_name_plural = "movimientos de créditos"
+
+    def __str__(self):
+        return f"{self.user} {self.delta:+d} · {self.get_kind_display()}"
+
+    @property
+    def detail(self):
+        if self.booking_id:
+            lesson = self.booking.lesson
+            return f"{lesson.title} · {timezone.localtime(lesson.starts):%d/%m %H:%M}"
+        if self.appointment_id:
+            return str(self.appointment)
+        return self.reason

@@ -23,6 +23,7 @@ from .models import (
     Wallet,
     WaitlistEntry,
 )
+from . import credits
 from .scheduling import (
     blocked_until,
     free_slots,
@@ -202,14 +203,13 @@ def reserve(request, pk):
             "Necesitas un crédito. Contacta con recepción para cargar tu saldo.",
         )
     else:
-        Booking.objects.update_or_create(
+        booking, _ = Booking.objects.update_or_create(
             user=request.user,
             lesson=lesson,
             defaults=new_booking(lesson.starts, policy),
         )
         lesson.waitlist.filter(user=request.user).delete()
-        wallet.credits -= 1
-        wallet.save(update_fields=["credits"])
+        credits.move(request.user, -1, "reserva", actor=request.user, booking=booking)
         notify(
             request.user,
             "Reserva confirmada",
@@ -265,6 +265,20 @@ def leave_waitlist(request, pk):
 
 
 @login_required
+def movements(request):
+    return render(
+        request,
+        "movements.html",
+        {
+            "movements": request.user.credit_movements.select_related(
+                "booking__lesson", "appointment__service", "actor"
+            )[:100],
+            "wallet": Wallet.objects.get_or_create(user=request.user)[0],
+        },
+    )
+
+
+@login_required
 def mine(request):
     now = timezone.now()
     bookings = (
@@ -314,9 +328,10 @@ def cancel(request, pk):
         booking.active = False
         booking.save(update_fields=["active"])
         if timely:
-            wallet = Wallet.objects.get(user=request.user)
-            wallet.credits += 1
-            wallet.save(update_fields=["credits"])
+            credits.move(
+                request.user, 1, "devolucion", "Cancelación a tiempo",
+                actor=request.user, booking=booking,
+            )
         promote_waitlist(lesson)
         messages.success(
             request,
@@ -418,8 +433,9 @@ def reserve_appointment(request, pk):
         credits=service.credits,
         reminded_at=new_booking(starts, policy)["reminded_at"],
     )
-    wallet.credits -= service.credits
-    wallet.save(update_fields=["credits"])
+    credits.move(
+        request.user, -service.credits, "cita", actor=request.user, appointment=appointment
+    )
     notify(
         request.user,
         "Cita confirmada",
@@ -448,9 +464,10 @@ def cancel_appointment(request, pk):
         appointment.active = False
         appointment.save(update_fields=["active"])
         if timely:
-            wallet = Wallet.objects.get(user=request.user)
-            wallet.credits += appointment.credits
-            wallet.save(update_fields=["credits"])
+            credits.move(
+                request.user, appointment.credits, "devolucion_cita",
+                "Cancelación a tiempo", actor=request.user, appointment=appointment,
+            )
         notify(
             appointment.staff,
             "Cita cancelada",

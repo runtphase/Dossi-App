@@ -4,12 +4,14 @@ from django.contrib import admin, messages
 from django.conf import settings
 from django.db import transaction
 from django.shortcuts import redirect
+from django.utils.html import format_html, format_html_join
 from django.utils import timezone
 from .models import (
     WEEKDAYS,
     Appointment,
     Availability,
     Booking,
+    CreditMovement,
     Lesson,
     Penalty,
     Policy,
@@ -18,6 +20,7 @@ from .models import (
     Wallet,
     WaitlistEntry,
 )
+from . import credits
 from .scheduling import (
     blocked_until,
     cancel_lesson,
@@ -227,8 +230,32 @@ class SeriesAdmin(admin.ModelAdmin):
             self.report(request, sync_series(series))
 
 
+class WalletForm(forms.ModelForm):
+    adjustment = forms.IntegerField(
+        label="Ajuste de créditos",
+        initial=0,
+        help_text="Positivo para sumar, negativo para restar.",
+    )
+    reason = forms.CharField(label="Motivo", max_length=200, required=False)
+
+    class Meta:
+        model = Wallet
+        fields = ["user"]
+
+    def clean(self):
+        data = super().clean()
+        adjustment = data.get("adjustment") or 0
+        if adjustment and not data.get("reason", "").strip():
+            self.add_error("reason", "Indica el motivo del ajuste.")
+        current = self.instance.credits if self.instance.pk else 0
+        if current + adjustment < 0:
+            self.add_error("adjustment", f"El saldo actual es {current}.")
+        return data
+
+
 @admin.register(Wallet)
 class WalletAdmin(admin.ModelAdmin):
+    form = WalletForm
     list_display = ("user", "credits", "attended", "no_shows", "blocked")
     search_fields = ("user__username", "user__email", "user__first_name", "user__last_name")
 
@@ -254,7 +281,49 @@ class WalletAdmin(admin.ModelAdmin):
         return when(until) if until else "—"
 
     def get_readonly_fields(self, request, obj=None):
-        return ("user",) if obj else ()
+        return ("user", "credits", "history") if obj else ("credits",)
+
+    def get_fields(self, request, obj=None):
+        fields = ["user", "credits", "adjustment", "reason"]
+        return fields + ["history"] if obj else fields
+
+    @admin.display(description="Últimos movimientos")
+    def history(self, obj):
+        rows = CreditMovement.objects.filter(user=obj.user).select_related(
+            "actor", "booking__lesson", "appointment__service"
+        )[:30]
+        if not rows:
+            return "Sin movimientos"
+        return format_html(
+            "<table><tr><th>Fecha</th><th>Tipo</th><th>Créditos</th><th>Saldo</th>"
+            "<th>Detalle</th><th>Por</th></tr>{}</table>",
+            format_html_join(
+                "",
+                "<tr><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td></tr>",
+                (
+                    (
+                        when(m.created), m.get_kind_display(), f"{m.delta:+d}", m.balance,
+                        m.detail, m.actor or "Automático",
+                    )
+                    for m in rows
+                ),
+            ),
+        )
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+    @transaction.atomic
+    def save_model(self, request, obj, form, change):
+        if not change:
+            obj.credits = 0
+            super().save_model(request, obj, form, change)
+        adjustment = form.cleaned_data.get("adjustment") or 0
+        credits.move(
+            obj.user, adjustment, "ajuste", form.cleaned_data.get("reason", ""),
+            actor=request.user,
+        )
+        obj.refresh_from_db()
 
 
 @admin.register(Booking)
@@ -306,9 +375,10 @@ class AppointmentAdmin(admin.ModelAdmin):
         for appt in queryset.filter(active=True, starts__gt=timezone.now()):
             appt.active = False
             appt.save(update_fields=["active"])
-            wallet, _ = Wallet.objects.get_or_create(user=appt.user)
-            wallet.credits += appt.credits
-            wallet.save(update_fields=["credits"])
+            credits.move(
+                appt.user, appt.credits, "devolucion_cita",
+                "Cita cancelada por el estudio", actor=request.user, appointment=appt,
+            )
             notify(
                 appt.user,
                 "Cita cancelada",
@@ -345,3 +415,24 @@ class PenaltyAdmin(admin.ModelAdmin):
             waive(penalty, request.user)
             count += 1
         self.message_user(request, f"Inasistencias condonadas: {count}.")
+
+
+@admin.register(CreditMovement)
+class CreditMovementAdmin(admin.ModelAdmin):
+    list_display = ("created", "user", "kind", "delta", "balance", "detail", "actor")
+    list_filter = ("kind", "created")
+    search_fields = ("user__username", "reason")
+    date_hierarchy = "created"
+
+    @admin.display(description="Detalle")
+    def detail(self, obj):
+        return obj.detail
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False

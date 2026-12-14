@@ -496,3 +496,73 @@ class NoShows(TestCase):
         self.client.post(f"/equipo/asistencia/{booking.pk}/", {"estado": "falta"})
         booking.refresh_from_db()
         self.assertTrue(booking.no_show)
+
+
+from django.db.models import Sum
+from .models import CreditMovement
+from . import credits as ledger
+
+
+class CreditLedger(TestCase):
+    def setUp(self):
+        users = get_user_model().objects
+        self.student = users.create_user("paula")
+        self.admin = users.create_superuser("admin", password="x")
+        ledger.move(self.student, 3, "ajuste", "Alta", actor=self.admin)
+        self.lesson = Lesson.objects.create(
+            title="Reformer", coach="Ana", room="Sala 1", capacity=2, mode="reformer",
+            starts=timezone.now() + timedelta(days=1),
+        )
+
+    def assert_ledger_matches(self):
+        total = CreditMovement.objects.filter(user=self.student).aggregate(t=Sum("delta"))["t"]
+        self.assertEqual(total, Wallet.objects.get(user=self.student).credits)
+
+    def test_every_change_is_recorded(self):
+        self.client.force_login(self.student)
+        self.client.post(f"/clases/{self.lesson.pk}/reservar/")
+        booking = Booking.objects.get()
+        self.client.post(f"/reservas/{booking.pk}/cancelar/")
+        kinds = list(
+            CreditMovement.objects.filter(user=self.student)
+            .order_by("pk").values_list("kind", "delta", "balance")
+        )
+        self.assertEqual(
+            kinds, [("ajuste", 3, 3), ("reserva", -1, 2), ("devolucion", 1, 3)]
+        )
+        self.assert_ledger_matches()
+        page = self.client.get("/reservas/creditos/")
+        self.assertContains(page, "Reserva de clase")
+        self.assertContains(page, "Reformer")
+
+    def test_reception_adjustment_requires_reason(self):
+        self.client.force_login(self.admin)
+        wallet = Wallet.objects.get(user=self.student)
+        url = f"/recepcion/classes/wallet/{wallet.pk}/change/"
+        response = self.client.post(url, {"adjustment": 5, "reason": ""})
+        self.assertContains(response, "Indica el motivo")
+        response = self.client.post(url, {"adjustment": -10, "reason": "error"})
+        self.assertContains(response, "El saldo actual es 3")
+        self.client.post(url, {"adjustment": 5, "reason": "Paquete de 5 en efectivo"})
+        wallet.refresh_from_db()
+        self.assertEqual(wallet.credits, 8)
+        movement = CreditMovement.objects.filter(kind="ajuste").latest("pk")
+        self.assertEqual(movement.actor, self.admin)
+        self.assertEqual(movement.reason, "Paquete de 5 en efectivo")
+        self.assertContains(self.client.get(url), "Paquete de 5 en efectivo")
+        self.assert_ledger_matches()
+
+    def test_new_wallet_from_reception(self):
+        other = get_user_model().objects.create_user("leo")
+        self.client.force_login(self.admin)
+        self.client.post(
+            "/recepcion/classes/wallet/add/",
+            {"user": other.pk, "adjustment": 4, "reason": "Alta en mostrador"},
+        )
+        self.assertEqual(Wallet.objects.get(user=other).credits, 4)
+        self.assertEqual(CreditMovement.objects.get(user=other).delta, 4)
+
+    def test_ledger_never_goes_negative(self):
+        with self.assertRaises(ledger.InsufficientCredits):
+            ledger.move(self.student, -4, "ajuste", "x")
+        self.assertEqual(Wallet.objects.get(user=self.student).credits, 3)

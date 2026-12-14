@@ -1,0 +1,5 @@
+{% extends "base.html" %}{% block title %}Movimientos de créditos{% endblock %}{% block body %}
+<a class="back" href="{% url 'mine' %}">← Mis reservas</a>
+<p class="kicker">Saldo actual · {{ wallet.credits }} crédito{{ wallet.credits|pluralize }}</p><h1>Movimientos</h1>
+<section>{% for m in movements %}<div class="row"><strong class="time">{{ m.created|date:"d/m" }}<small>{{ m.created|time:"H:i" }}</small></strong><div><strong>{{ m.get_kind_display }}</strong><small>{% if m.detail %}{{ m.detail }}{% endif %}{% if m.actor and m.actor != user %} · por recepción{% endif %}</small></div><span class="places"><b class="{% if m.delta < 0 %}minus{% else %}plus{% endif %}">{% if m.delta > 0 %}+{% endif %}{{ m.delta }}</b><small>Saldo {{ m.balance }}</small></span></div>{% empty %}<p class="empty">Aún no hay movimientos en tu saldo.</p>{% endfor %}</section>
+{% endblock %}
