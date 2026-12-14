@@ -1389,3 +1389,116 @@ class StudioBrand(TestCase):
     def test_light_accent_uses_dark_text(self):
         self.assertEqual(Studio(accent="#f5e6c8").accent_text, "#1b1c1a")
         self.assertEqual(Studio(accent="#212320").accent_text, "#ffffff")
+
+
+from .models import CalendarFeed
+from . import ical
+
+
+def unfold(body):
+    return body.replace("\r\n ", "")
+
+
+class CalendarFeeds(TestCase):
+    def setUp(self):
+        users = get_user_model().objects
+        self.student = users.create_user("lu", first_name="Lucía", last_name="Paz")
+        self.other = users.create_user("max", first_name="Max")
+        self.coach = users.create_user("ana", first_name="Ana")
+        self.desk = users.create_user("desk", is_staff=True)
+        self.desk.user_permissions.set(Permission.objects.filter(
+            codename__in=["view_lesson", "view_booking", "view_studentprofile", "change_studentprofile"]
+        ))
+        Studio.objects.update_or_create(pk=1, defaults={"name": "Dossi", "address": "Av. Reforma 10, CDMX"})
+        self.lesson = Lesson.objects.create(
+            title="Reformer, flow", coach="Ana", coach_account=self.coach, room="Sala 1",
+            capacity=3, mode="reformer", starts=timezone.now() + timedelta(days=2), minutes=50,
+        )
+        self.booking = Booking.objects.create(lesson=self.lesson, user=self.student)
+        Booking.objects.create(lesson=self.lesson, user=self.other)
+        gone = Lesson.objects.create(
+            title="Mat cancelada", coach="Ana", room="Sala 2", capacity=3, mode="mat",
+            starts=timezone.now() + timedelta(days=3),
+        )
+        Booking.objects.create(lesson=gone, user=self.student, active=False)
+
+    def feed(self, user, scope="mi"):
+        return self.client.get(f"/calendario/{ical.feed_for(user).token}/{scope}.ics")
+
+    def test_student_subscribes_and_feed_lists_active_bookings(self):
+        self.client.force_login(self.student)
+        page = self.client.get("/cuenta/calendario/")
+        token = CalendarFeed.objects.get(user=self.student).token
+        self.assertContains(page, f"webcal://testserver/calendario/{token}/mi.ics")
+        self.assertNotContains(page, "Agenda del estudio")
+        self.assertContains(self.client.get("/reservas/"), "Añadir a mi calendario")
+        self.client.logout()
+        response = self.feed(self.student)
+        self.assertEqual(response["Content-Type"], "text/calendar; charset=utf-8")
+        body = unfold(response.content.decode())
+        self.assertTrue(body.startswith("BEGIN:VCALENDAR\r\nVERSION:2.0"))
+        self.assertIn("X-WR-CALNAME:Dossi · Lucía Paz", body)
+        self.assertIn("SUMMARY:Reformer\\, flow", body)
+        self.assertIn("LOCATION:Sala 1 · Av. Reforma 10\\, CDMX", body)
+        start = ical.stamp(self.lesson.starts)
+        self.assertIn(f"DTSTART:{start}", body)
+        self.assertIn(f"UID:reserva-{self.booking.pk}@testserver", body)
+        self.assertNotIn("Mat cancelada", body)
+        self.assertNotIn("Impartes", body)
+        self.assertEqual(body.count("BEGIN:VEVENT"), 1)
+
+    def test_lines_are_folded_without_breaking_characters(self):
+        text = ical.render([ical.event(
+            "x", timezone.now(), 50, "Señora " * 30, "Calle; ñandú, 5", "línea\nsegunda",
+        )], "Prueba", "testserver")
+        for line in text.split("\r\n"):
+            self.assertLessEqual(len(line.encode()), 75)
+        self.assertIn("SUMMARY:" + "Señora " * 30, unfold(text))
+        self.assertIn("LOCATION:Calle\; ñandú\\, 5", unfold(text))
+        self.assertIn("DESCRIPTION:línea\\nsegunda", unfold(text))
+
+    def test_coach_feed_has_taught_classes_without_student_names(self):
+        self.client.force_login(self.coach)
+        self.assertContains(self.client.get("/coach/"), "Mi agenda en el calendario")
+        body = unfold(self.feed(self.coach).content.decode())
+        self.assertIn("SUMMARY:Impartes Reformer\\, flow", body)
+        self.assertIn("DESCRIPTION:2 de 3 lugares reservados", body)
+        self.assertIn(f"/coach/?clase={self.lesson.pk}", body)
+        self.assertNotIn("Lucía", body)
+
+    def test_reception_studio_feed_requires_permission(self):
+        self.assertEqual(self.feed(self.student, "estudio").status_code, 404)
+        self.assertEqual(self.feed(self.student, "otro").status_code, 404)
+        self.client.force_login(self.desk)
+        self.assertContains(self.client.get("/equipo/"), "Agenda en tu calendario")
+        self.assertContains(self.client.get("/cuenta/calendario/"), "Agenda del estudio")
+        body = unfold(self.feed(self.desk, "estudio").content.decode())
+        self.assertIn("SUMMARY:Reformer\\, flow · Ana", body)
+        self.assertIn("2 de 3 lugares reservados", body)
+        self.assertNotIn("Lucía", body)
+
+    def test_single_download_only_for_own_booking(self):
+        self.client.force_login(self.other)
+        self.assertEqual(self.client.get(f"/reservas/{self.booking.pk}/calendario.ics").status_code, 404)
+        self.client.force_login(self.student)
+        response = self.client.get(f"/reservas/{self.booking.pk}/calendario.ics")
+        self.assertEqual(response["Content-Disposition"], f'attachment; filename="clase-{self.booking.pk}.ics"')
+        self.assertNotIn("X-WR-CALNAME", response.content.decode())
+        self.assertIn("SUMMARY:Reformer", response.content.decode())
+
+    def test_reset_by_student_and_by_reception_revokes_old_link(self):
+        old = ical.feed_for(self.student).token
+        self.client.force_login(self.student)
+        self.client.post("/cuenta/calendario/")
+        self.assertEqual(self.client.get(f"/calendario/{old}/mi.ics").status_code, 404)
+        newer = CalendarFeed.objects.get(user=self.student).token
+        self.client.force_login(self.desk)
+        self.assertContains(self.client.get(f"/equipo/alumnos/{self.student.pk}/"), "Anular enlace de calendario")
+        self.client.post(f"/equipo/alumnos/{self.student.pk}/calendario/")
+        feed = CalendarFeed.objects.get(user=self.student)
+        self.assertNotEqual(feed.token, newer)
+        self.assertEqual(feed.reset_count, 2)
+        self.assertEqual(self.client.get(f"/calendario/{newer}/mi.ics").status_code, 404)
+        self.student.is_active = False
+        self.student.save()
+        self.assertEqual(self.client.get(f"/calendario/{feed.token}/mi.ics").status_code, 404)

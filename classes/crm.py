@@ -11,7 +11,7 @@ from django.db.models import Count, Max, Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
-from . import credits, leads, packages
+from . import credits, ical, leads, packages
 from .booking import (
     BookingError,
     book_appointment,
@@ -24,6 +24,7 @@ from .booking import (
 from .models import (
     Appointment,
     Booking,
+    CalendarFeed,
     CreditMovement,
     Lead,
     LeadNote,
@@ -211,6 +212,7 @@ def student(request, pk):
             )[:10],
             "blocked": blocked_until(person, policy),
             "waiver_on": bool(policy.waiver_text.strip()),
+            "calendar_feed": CalendarFeed.objects.filter(user=person).first(),
             "waiver_pending": needs_waiver(person, policy),
             "movements": CreditMovement.objects.filter(user=person).select_related(
                 "actor", "booking__lesson", "appointment__service"
@@ -240,6 +242,16 @@ def update_profile(request, pk):
             f"{form.fields[f].label if f in form.fields else f}: {e[0]}"
             for f, e in form.errors.items()
         ))
+    return back(pk)
+
+
+@desk
+@permission_required("classes.change_studentprofile", raise_exception=True)
+@require_POST
+def reset_calendar(request, pk):
+    person = get_object_or_404(students_queryset(), pk=pk)
+    ical.reset(person)
+    messages.success(request, "Anulamos su enlace de calendario. Para volver a suscribirse usa el nuevo desde Mi cuenta.")
     return back(pk)
 
 

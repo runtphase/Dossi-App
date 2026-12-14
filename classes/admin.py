@@ -10,6 +10,7 @@ from .models import (
     Appointment,
     Availability,
     Booking,
+    CalendarFeed,
     CreditMovement,
     CoachProfile,
     Lead,
@@ -27,7 +28,7 @@ from .models import (
     Wallet,
     WaitlistEntry,
 )
-from . import credits, packages, staffing
+from . import credits, ical, packages, staffing
 from .brand import StudioForm
 from .scheduling import (
     blocked_until,
@@ -598,3 +599,21 @@ class LeadAdmin(admin.ModelAdmin):
     search_fields = ("name", "email", "phone")
     readonly_fields = ("user", "trial", "created", "updated")
     inlines = [LeadNoteInline]
+
+
+@admin.register(CalendarFeed)
+class CalendarFeedAdmin(admin.ModelAdmin):
+    list_display = ("user", "created", "reset_count")
+    search_fields = ("user__username", "user__email")
+    readonly_fields = ("user", "created", "reset_count")
+    exclude = ("token",)
+    actions = ["renew"]
+
+    def has_add_permission(self, request):
+        return False
+
+    @admin.action(description="Anular y crear un enlace nuevo")
+    def renew(self, request, queryset):
+        for feed in queryset.select_related("user"):
+            ical.reset(feed.user)
+        self.message_user(request, f"Renovamos {queryset.count()} enlace(s).")

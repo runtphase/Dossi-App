@@ -887,3 +887,21 @@ class Studio(models.Model):
         if contact:
             lines.append(" · ".join(contact))
         return "\n".join(lines)
+
+
+class CalendarFeed(models.Model):
+    """Enlace secreto para suscribirse a las reservas y la agenda desde un calendario."""
+
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="calendar_feed"
+    )
+    token = models.CharField(max_length=64, unique=True)
+    created = models.DateTimeField("Creado", auto_now_add=True)
+    reset_count = models.PositiveIntegerField("Veces renovado", default=0)
+
+    class Meta:
+        verbose_name = "enlace de calendario"
+        verbose_name_plural = "enlaces de calendario"
+
+    def __str__(self):
+        return f"Calendario de {self.user}"

@@ -31,6 +31,7 @@ urlpatterns = [
     path("equipo/alumnos/<int:pk>/", crm.student, name="student"),
     path("equipo/alumnos/<int:pk>/ficha/", crm.update_profile, name="student_profile"),
     path("equipo/alumnos/<int:pk>/notas/", crm.add_note, name="student_note"),
+    path("equipo/alumnos/<int:pk>/calendario/", crm.reset_calendar, name="student_calendar"),
     path("equipo/alumnos/<int:pk>/inscribir/", crm.enroll, name="student_enroll"),
     path(
         "equipo/alumnos/<int:pk>/reservas/<int:booking>/cambiar/",
@@ -90,6 +91,10 @@ urlpatterns = [
     path("clase-de-prueba/", views.trial, name="trial"),
     path("cuenta/", account.account, name="account"),
     path("cuenta/consentimiento/", account.waiver, name="waiver"),
+    path("cuenta/calendario/", account.calendar, name="calendar"),
+    path("calendario/<str:token>/<str:scope>.ics", account.calendar_feed, name="calendar_feed"),
+    path("reservas/<int:pk>/calendario.ics", account.booking_calendar, name="booking_calendar"),
+    path("citas/reservas/<int:pk>/calendario.ics", account.appointment_calendar, name="appointment_calendar"),
     path(
         "cuenta/contrasena/",
         auth.PasswordChangeView.as_view(

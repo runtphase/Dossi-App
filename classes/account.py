@@ -1,15 +1,16 @@
-"""Cuenta del alumno: datos, historial, consentimiento y contraseña."""
+"""Cuenta del alumno: datos, historial, consentimiento, contraseña y calendario."""
 
 from django import forms
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.views import PasswordResetView
-from django.shortcuts import redirect, render
+from django.http import Http404, HttpResponse
+from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
-from .models import Appointment, Booking, Policy, StudentProfile
+from .models import Appointment, Booking, Policy, StudentProfile, Studio
 from .waiver import accept_waiver, needs_waiver
-from . import brand
+from . import brand, ical
 from .reports import student_activity
 
 
@@ -125,3 +126,64 @@ class StudioPasswordResetView(PasswordResetView):
     def form_valid(self, form):
         self.extra_email_context = brand.email_context()
         return super().form_valid(form)
+
+
+def calendar_response(events, name, request, filename=None):
+    body = ical.render(events, name, request.get_host(), feed=filename is None)
+    response = HttpResponse(body, content_type="text/calendar; charset=utf-8")
+    response["X-Robots-Tag"] = "noindex"
+    response["Cache-Control"] = "private, no-cache"
+    if filename:
+        response["Content-Disposition"] = f'attachment; filename="{filename}"'
+    return response
+
+
+def feed_links(request, token, scope):
+    url = request.build_absolute_uri(f"/calendario/{token}/{scope}.ics")
+    return {"https": url, "webcal": "webcal://" + url.split("://", 1)[1]}
+
+
+@login_required
+def calendar(request):
+    if request.method == "POST":
+        ical.reset(request.user)
+        messages.success(request, "Creamos un enlace nuevo. El anterior ya no funciona: vuelve a suscribirte.")
+        return redirect("calendar")
+    feed = ical.feed_for(request.user)
+    teaches = request.user.teaching_lessons.exists() or request.user.appointments_given.exists()
+    return render(request, "calendar.html", {
+        "personal": feed_links(request, feed.token, "mi"),
+        "studio_feed": feed_links(request, feed.token, "estudio") if ical.can_see_studio(request.user) else None,
+        "teaches_feed": teaches,
+    })
+
+
+def calendar_feed(request, token, scope):
+    user = ical.user_for(token)
+    if user is None or scope not in ("mi", "estudio"):
+        raise Http404
+    studio = Studio.current()
+    absolute = request.build_absolute_uri
+    if scope == "estudio":
+        if not ical.can_see_studio(user):
+            raise Http404
+        return calendar_response(ical.studio_events(absolute), f"{studio.name} · Agenda del estudio", request)
+    return calendar_response(ical.personal_events(user, absolute), f"{studio.name} · {ical.person(user)}", request)
+
+
+@login_required
+def booking_calendar(request, pk):
+    booking = get_object_or_404(
+        Booking.objects.select_related("lesson"), pk=pk, user=request.user, active=True
+    )
+    event = ical.booking_event(booking, Studio.current(), request.build_absolute_uri)
+    return calendar_response([event], "", request, f"clase-{booking.pk}.ics")
+
+
+@login_required
+def appointment_calendar(request, pk):
+    appointment = get_object_or_404(
+        Appointment.objects.select_related("service", "staff"), pk=pk, user=request.user, active=True
+    )
+    event = ical.appointment_event(appointment, Studio.current(), request.build_absolute_uri)
+    return calendar_response([event], "", request, f"cita-{appointment.pk}.ics")

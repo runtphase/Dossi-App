@@ -1,0 +1,19 @@
+{% extends "base.html" %}{% block title %}Calendario{% endblock %}{% block body %}
+<a class="back" href="{% url 'account' %}">← Mi cuenta</a>
+<p class="kicker">{{ studio_name }}</p><h1>Calendario</h1>
+<p class="muted">Suscríbete una vez y tus {% if teaches_feed %}clases, las que impartes {% else %}reservas {% endif %}y tus citas aparecen solas en Google Calendar, Apple Calendar u Outlook. Si cancelas o cambias de horario, el cambio llega en la siguiente actualización (cada hora aproximadamente).</p>
+<div class="split"><section>
+<article class="card stack"><h2>{% if teaches_feed %}Mis clases, reservas y citas{% else %}Mis reservas y citas{% endif %}</h2>
+<p><a class="button" href="{{ personal.webcal }}">Suscribirme en este dispositivo</a></p>
+<label>Enlace para copiar<input readonly value="{{ personal.https }}"></label>
+<p class="muted">Es personal: quien lo tenga ve tus horarios. Si lo compartiste por error, crea uno nuevo.</p></article>
+{% if studio_feed %}<article class="card stack"><h2>Agenda del estudio</h2><p>Todas las clases y citas de los próximos 60 días con su ocupación, para recepción.</p>
+<p><a class="button secondary" href="{{ studio_feed.webcal }}">Suscribirme a la agenda del estudio</a></p>
+<label>Enlace para copiar<input readonly value="{{ studio_feed.https }}"></label></article>{% endif %}
+<form method="post" class="spaced-form">{% csrf_token %}<button class="secondary">Crear un enlace nuevo y anular el actual</button></form>
+</section>
+<aside class="card"><h3>Cómo suscribirte</h3>
+<p><strong>iPhone, iPad o Mac:</strong> toca «Suscribirme en este dispositivo» y confirma.</p>
+<p><strong>Google Calendar:</strong> en la computadora abre «Otros calendarios» → «+» → «Desde URL» y pega el enlace.</p>
+<p><strong>Outlook:</strong> «Agregar calendario» → «Suscribirse desde la web» y pega el enlace.</p>
+<p class="muted">Para una sola clase usa «Añadir a mi calendario» en Mis reservas.</p></aside></div>{% endblock %}
