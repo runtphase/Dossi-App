@@ -1,0 +1,10 @@
+{% extends "base.html" %}{% block title %}Nómina de coaches{% endblock %}{% block body %}
+<a class="back" href="{% url 'team' %}">← Recepción</a>
+<p class="kicker">Recepción</p><h1>Nómina de coaches</h1>
+{% include "_pay_period.html" %}
+<p class="links"><a href="?{{ query }}{% if query %}&amp;{% endif %}formato=csv">Descargar CSV</a> · <a href="/recepcion/classes/coachprofile/">Tarifas de coaches</a></p>
+{% if sheets %}<div class="stats"><div><b>{{ sheets|length }}</b><small>coaches</small></div><div><b>{{ total }}</b><small>total del periodo</small></div></div>
+{% for sheet in sheets %}<details class="card"{% if sheets|length == 1 %} open{% endif %}><summary><strong>{{ sheet.name }}</strong> · {{ sheet.classes }} clase{{ sheet.classes|pluralize:"s" }}, {{ sheet.students }} alumno{{ sheet.students|pluralize }}, {{ sheet.appointments }} cita{{ sheet.appointments|pluralize }} · <b>{{ sheet.total_label }}</b>{% if not sheet.profile %} · <span class="tag warn">sin tarifas</span>{% endif %}</summary>{% include "_pay_lines.html" %}</details>{% endfor %}
+{% else %}<p class="empty">No hay clases ni citas impartidas en este periodo.</p>{% endif %}
+<p class="muted">Se paga a quien impartió cada sesión, después de suplencias: tarifa por clase más tarifa por alumno inscrito que no faltó, y tarifa por cita. Se calcula con las tarifas vigentes de cada coach.</p>
+{% endblock %}

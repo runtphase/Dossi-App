@@ -1,0 +1,10 @@
+{% extends "base.html" %}{% block title %}Mi liquidación{% endblock %}{% block body %}
+<a class="back" href="{% url 'coach' %}">← Mis clases</a>
+<p class="kicker">Coach · {{ user.get_full_name|default:user.username }}</p><h1>Mi liquidación</h1>
+{% include "_pay_period.html" %}
+{% if sheet %}<div class="stats"><div><b>{{ sheet.classes }}</b><small>clases impartidas</small></div><div><b>{{ sheet.students }}</b><small>alumnos</small></div><div><b>{{ sheet.appointments }}</b><small>citas</small></div><div><b>{{ sheet.total_label }}</b><small>total del periodo</small></div></div>
+{% if sheet.profile %}<p class="muted">Tarifas: {{ sheet.rates }}.</p>{% else %}<p class="notice warn">Recepción aún no registra tus tarifas; el importe aparece en cero.</p>{% endif %}
+<section>{% include "_pay_lines.html" %}</section>
+{% else %}<p class="empty">No impartiste clases ni citas en este periodo.</p>{% endif %}
+<p class="muted">Cuenta cada sesión que ya ocurrió, a nombre de quien la impartió, incluidas las suplencias. Recepción confirma el pago.</p>
+{% endblock %}

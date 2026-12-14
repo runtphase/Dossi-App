@@ -3,12 +3,14 @@
 {% block body %}
 <p class="kicker">Coach · {{ user.get_full_name|default:user.username }}</p>
 <h1>Mis clases</h1>
+<p class="links"><a href="{% url 'coach_pay' %}">Mi liquidación</a></p>
+{% if to_cover %}<section class="card"><h2>Suplencias disponibles</h2>{% for r in to_cover %}<div class="row"><strong>{{ r.lesson.starts|date:"d/m" }}<small>{{ r.lesson.starts|time:"H:i" }}</small></strong><div class="grow">{{ r.lesson.title }}<small>{{ r.lesson.room }} · {{ r.lesson.minutes }} min · en lugar de {{ r.original_coach }}{% if r.reason %} · {{ r.reason }}{% endif %}</small></div><form method="post" action="{% url 'coach_take_sub' r.pk %}">{% csrf_token %}<button>Tomar la clase</button></form></div>{% endfor %}<p class="muted">La primera persona que acepta se queda la clase y avisamos a los alumnos del cambio.</p></section>{% endif %}
 <div class="split">
   <section><h2>Agenda personal</h2>
     {% for l in lessons %}
       <a class="row" href="?clase={{ l.pk }}">
         <strong>{{ l.starts|date:"d/m" }}<small>{{ l.starts|time:"H:i" }}</small></strong>
-        <div>{{ l.title }}<small>{{ l.room }} · {{ l.minutes }} min</small></div>
+        <div>{{ l.title }}<small>{{ l.room }} · {{ l.minutes }} min{% if l.substitute_of %} · suples a {{ l.substitute_of }}{% endif %}</small></div>{% if l.open_request %}<span class="tag warn">Buscando suplente</span>{% endif %}
       </a>
     {% empty %}<p class="empty">Aún no tienes próximas clases asignadas.</p>{% endfor %}
     <h2 class="spaced">Citas</h2>
@@ -27,6 +29,8 @@
   {% if selected %}<section class="card">
     <small>{{ selected.starts|date:"l j · H:i" }} · {{ selected.room }}</small>
     <h2>{{ selected.title }}</h2><p>{{ attendees|length }} de {{ selected.capacity }} plazas reservadas</p>
+    {% if selected_request %}<p class="notice warn">Buscando suplente desde el {{ selected_request.created|date:"j M H:i" }}. Si nadie la toma, la clase sigue a tu cargo.</p><form method="post" action="{% url 'coach_withdraw_sub' selected_request.pk %}">{% csrf_token %}<button class="secondary">Retirar la solicitud</button></form>
+    {% elif can_request %}<details><summary>Pedir suplente</summary><form class="stack" method="post" action="{% url 'coach_request_sub' selected.pk %}">{% csrf_token %}<input name="motivo" maxlength="200" placeholder="Motivo (opcional)" aria-label="Motivo"><button>Avisar a los coaches disponibles</button></form></details>{% endif %}
     {% now "Y-m-d" as today %}
     {% for booking in attendees %}<div class="row">
       <div><strong>{{ booking.user.get_full_name|default:booking.user.username }}</strong>{% include "_coach_info.html" with record=booking %}</div>

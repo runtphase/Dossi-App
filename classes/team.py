@@ -9,9 +9,13 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 from datetime import date, timedelta
 from django.urls import reverse
-from .models import Appointment, Booking, Lesson
+import csv
+from django.contrib import messages
+from django.http import HttpResponse
+from .models import Appointment, Booking, Lesson, SubRequest, amount_label
 from .crm import attach_coach_info
 from .scheduling import set_attendance
+from . import staffing
 
 RECEPTION_DAYS = 14
 
@@ -26,12 +30,10 @@ def attendance_param(request):
 
 @login_required
 def coach_dashboard(request):
+    if not staffing.is_coach(request.user):
+        raise PermissionDenied
     assigned = request.user.teaching_lessons.filter(cancelled=False)
     given = request.user.appointments_given.filter(active=True)
-    if not (
-        assigned.exists() or given.exists() or request.user.services.exists()
-    ):
-        raise PermissionDenied
     lessons = assigned.filter(starts__date__gte=timezone.localdate())
     appointments = given.filter(
         starts__date__gte=timezone.localdate()
@@ -44,15 +46,128 @@ def coach_dashboard(request):
         selected.bookings.filter(active=True).select_related("user") if selected else []
     )
     appointments = attach_coach_info(appointments)
+    open_requests = SubRequest.objects.filter(
+        status="abierta", lesson__starts__gt=timezone.now(), lesson__cancelled=False
+    ).select_related("lesson", "requested_by")
+    can_cover = request.user.coach_profile.substitutes if hasattr(
+        request.user, "coach_profile"
+    ) else False
+    mine = {r.lesson_id: r for r in open_requests if r.requested_by_id == request.user.pk}
+    for lesson in lessons:
+        lesson.open_request = mine.get(lesson.pk)
     return render(
         request,
         "coach.html",
         {
             "lessons": lessons,
             "selected": selected,
+            "selected_request": mine.get(selected.pk) if selected else None,
+            "can_request": bool(selected and selected.starts > timezone.now()),
             "attendees": attendees,
             "appointments": appointments,
             "availability": request.user.availability.all(),
+            "to_cover": [
+                r for r in open_requests
+                if can_cover
+                and r.requested_by_id != request.user.pk
+                and staffing.free_for(r.lesson, request.user)
+            ],
+            "can_cover": can_cover,
+        },
+    )
+
+
+@login_required
+@require_POST
+def coach_request_sub(request, pk):
+    lesson = get_object_or_404(Lesson, pk=pk, coach_account=request.user)
+    try:
+        staffing.request_sub(lesson, request.user, request.POST.get("motivo", "").strip())
+        messages.success(request, "Avisamos a los coaches disponibles. Te escribimos cuando alguien la tome.")
+    except staffing.StaffingError as error:
+        messages.error(request, str(error))
+    return redirect(f"/coach/?clase={pk}")
+
+
+@login_required
+@require_POST
+def coach_withdraw_sub(request, pk):
+    sub = get_object_or_404(SubRequest, pk=pk, requested_by=request.user)
+    try:
+        staffing.withdraw(sub, request.user)
+        messages.success(request, "Retiraste la solicitud: la clase sigue a tu cargo.")
+    except staffing.StaffingError as error:
+        messages.error(request, str(error))
+    return redirect(f"/coach/?clase={sub.lesson_id}")
+
+
+@login_required
+@require_POST
+def coach_take_sub(request, pk):
+    sub = get_object_or_404(SubRequest, pk=pk)
+    try:
+        lesson = staffing.take(sub, request.user)
+        messages.success(request, f"La clase es tuya: {lesson.title}. Avisamos a los alumnos.")
+        return redirect(f"/coach/?clase={lesson.pk}")
+    except staffing.StaffingError as error:
+        messages.error(request, str(error))
+    return redirect("coach")
+
+
+@login_required
+def coach_pay(request):
+    if not staffing.is_coach(request.user):
+        raise PermissionDenied
+    first, last = staffing.period(request.GET)
+    sheets = staffing.payroll(first, last, coach=request.user)
+    return render(
+        request,
+        "coach_pay.html",
+        {"first": first, "last": last, "sheet": sheets[0] if sheets else None,
+         **month_links(first)},
+    )
+
+
+def month_links(first):
+    previous = (first.replace(day=1) - timedelta(days=1)).replace(day=1)
+    following = (first.replace(day=28) + timedelta(days=4)).replace(day=1)
+    return {
+        "previous_month": previous.strftime("%Y-%m"),
+        "next_month": following.strftime("%Y-%m")
+        if following <= timezone.localdate()
+        else None,
+    }
+
+
+@staff_member_required(login_url="/entrar/")
+@permission_required("classes.view_coachprofile", raise_exception=True)
+def payroll(request):
+    first, last = staffing.period(request.GET)
+    sheets = staffing.payroll(first, last)
+    if request.GET.get("formato") == "csv":
+        response = HttpResponse(content_type="text/csv; charset=utf-8")
+        response["Content-Disposition"] = f'attachment; filename="nomina-{first}-{last}.csv"'
+        response.write("\ufeff")
+        writer = csv.writer(response)
+        writer.writerow(["Coach", "Fecha", "Sesión", "Detalle", "Alumnos", "Suplencia", "Importe"])
+        for s in sheets:
+            for line in s["lines"]:
+                writer.writerow([
+                    s["name"], timezone.localtime(line["starts"]).strftime("%Y-%m-%d %H:%M"),
+                    line["what"], line["detail"], line["students"],
+                    "sí" if line["substitute"] else "", f"{line['amount']:.2f}",
+                ])
+        return response
+    return render(
+        request,
+        "payroll.html",
+        {
+            "first": first,
+            "last": last,
+            "sheets": sheets,
+            "total": amount_label(sum((s["total"] for s in sheets), 0)),
+            "query": request.GET.urlencode(),
+            **month_links(first),
         },
     )
 
@@ -110,6 +225,9 @@ def dashboard(request):
         request,
         "team.html",
         {
+            "sub_requests": SubRequest.objects.filter(
+                status="abierta", lesson__starts__gt=timezone.now(), lesson__cancelled=False
+            ).select_related("lesson"),
             "lessons": lessons,
             "selected": selected,
             "attendees": attendees,

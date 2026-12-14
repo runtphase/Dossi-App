@@ -12,18 +12,20 @@ from .models import (
     Availability,
     Booking,
     CreditMovement,
+    CoachProfile,
     Lesson,
     Package,
     Penalty,
     Policy,
     Purchase,
+    SubRequest,
     Series,
     Service,
     Tag,
     Wallet,
     WaitlistEntry,
 )
-from . import credits, packages
+from . import credits, packages, staffing
 from .scheduling import (
     blocked_until,
     cancel_lesson,
@@ -138,6 +140,7 @@ class LessonAdmin(admin.ModelAdmin):
         super().save_model(request, obj, form, change)
         if before:
             notify_change(obj, before)
+            staffing.close_if_reassigned(obj, request.user)
             if promote_waitlist(obj):
                 self.message_user(request, "Se inscribió a alumnos en espera.")
 
@@ -507,3 +510,39 @@ class PurchaseAdmin(admin.ModelAdmin):
             self.message_user(
                 request, f"{kept} venta(s) ya se usaron y no se anularon.", messages.WARNING
             )
+
+
+@admin.register(CoachProfile)
+class CoachProfileAdmin(admin.ModelAdmin):
+    list_display = ("__str__", "active", "substitutes", "rate_class", "rate_student",
+                    "rate_appointment")
+    list_editable = ("active", "substitutes")
+    autocomplete_fields = ("user",)
+    search_fields = ("user__username", "user__first_name", "user__last_name")
+
+
+@admin.register(SubRequest)
+class SubRequestAdmin(admin.ModelAdmin):
+    list_display = ("lesson", "starts", "original_coach", "status", "taken_by", "reason")
+    list_filter = ("status",)
+    readonly_fields = ("lesson", "requested_by", "original_coach", "reason", "status",
+                       "created", "taken_by", "taken_at")
+    actions = ["withdraw_selected"]
+
+    @admin.display(description="Fecha", ordering="lesson__starts")
+    def starts(self, obj):
+        return timezone.localtime(obj.lesson.starts).strftime("%d/%m/%Y %H:%M")
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+    @admin.action(description="Retirar solicitudes abiertas (la clase sigue con su coach)")
+    def withdraw_selected(self, request, queryset):
+        count = 0
+        for sub in queryset.filter(status="abierta"):
+            staffing.withdraw(sub, request.user)
+            count += 1
+        self.message_user(request, f"Solicitudes retiradas: {count}.")

@@ -1046,3 +1046,100 @@ class Rescheduling(TestCase):
         Lesson.objects.filter(pk=self.target.pk).update(
             coach_account=self.coach, starts=timezone.now() + timedelta(minutes=30))
         self.assertContains(self.client.get(f"/coach/?clase={self.target.pk}"), "Cambió de horario")
+
+
+from .models import CoachProfile, SubRequest
+from . import staffing
+
+
+class SubstitutesAndPayroll(TestCase):
+    def setUp(self):
+        users = get_user_model().objects
+        self.ana = users.create_user("ana", first_name="Ana", email="ana@example.com")
+        self.luis = users.create_user("luis", first_name="Luis", email="luis@example.com")
+        self.eva = users.create_user("eva", first_name="Eva", email="eva@example.com")
+        for coach in (self.ana, self.luis, self.eva):
+            CoachProfile.objects.create(user=coach, rate_class=Decimal("200"),
+                                        rate_student=Decimal("25"))
+        self.student = users.create_user("paula", email="paula@example.com")
+        ledger.move(self.student, 2, "ajuste", "Alta")
+        self.lesson = Lesson.objects.create(
+            title="Reformer", coach="Ana", coach_account=self.ana, room="Sala 1",
+            capacity=4, mode="reformer", starts=timezone.now() + timedelta(days=1),
+        )
+        book_lesson(self.student, self.lesson, self.student)
+
+    def test_first_to_accept_keeps_the_class_and_students_are_told(self):
+        busy = Lesson.objects.create(
+            title="Mat", coach="Eva", coach_account=self.eva, room="Sala 2", capacity=4,
+            mode="mat", starts=self.lesson.starts,
+        )
+        self.client.force_login(self.ana)
+        with self.captureOnCommitCallbacks(execute=True):
+            self.client.post(f"/coach/clases/{self.lesson.pk}/suplente/", {"motivo": "Médico"})
+        sub = SubRequest.objects.get()
+        recipients = {m.to[0] for m in mail.outbox}
+        self.assertIn("luis@example.com", recipients)
+        self.assertNotIn("eva@example.com", recipients)
+        self.assertContains(self.client.get(f"/coach/?clase={self.lesson.pk}"), "Buscando suplente")
+        self.client.force_login(self.eva)
+        self.assertNotContains(self.client.get("/coach/"), "Tomar la clase")
+        self.client.force_login(self.luis)
+        self.assertContains(self.client.get("/coach/"), "Tomar la clase")
+        mail.outbox.clear()
+        with self.captureOnCommitCallbacks(execute=True):
+            self.client.post(f"/coach/suplencias/{sub.pk}/tomar/")
+        self.lesson.refresh_from_db()
+        self.assertEqual((self.lesson.coach_account, self.lesson.coach), (self.luis, "Luis"))
+        subjects = {(m.to[0], m.subject.split(" · ")[-1]) for m in mail.outbox}
+        self.assertIn(("paula@example.com", "Cambio en tu clase"), subjects)
+        self.assertIn(("ana@example.com", "Suplencia cubierta"), subjects)
+        with self.assertRaises(staffing.StaffingError):
+            staffing.take(sub, self.eva)
+        busy.delete()
+        self.client.force_login(self.student)
+        self.assertContains(self.client.get(f"/clases/{self.lesson.pk}/"), "suplente de Ana")
+
+    def test_withdraw_and_reception_reassignment(self):
+        sub = staffing.request_sub(self.lesson, self.ana)
+        with self.assertRaises(staffing.StaffingError):
+            staffing.request_sub(self.lesson, self.ana)
+        with self.assertRaises(staffing.StaffingError):
+            staffing.request_sub(self.lesson, self.luis)
+        staffing.withdraw(sub, self.ana)
+        with self.assertRaises(staffing.StaffingError):
+            staffing.take(sub, self.luis)
+        staffing.request_sub(self.lesson, self.ana)
+        self.lesson.coach_account = self.eva
+        self.lesson.save()
+        staffing.close_if_reassigned(self.lesson, None)
+        self.assertEqual(SubRequest.objects.filter(status="cubierta").count(), 1)
+
+    def test_payroll_counts_who_taught(self):
+        other = get_user_model().objects.create_user("leo")
+        ledger.move(other, 1, "ajuste", "Alta")
+        book_lesson(other, self.lesson, other)
+        staffing.take(staffing.request_sub(self.lesson, self.ana), self.luis)
+        Booking.objects.filter(user=other).update(no_show=True)
+        Lesson.objects.filter(pk=self.lesson.pk).update(starts=timezone.now() - timedelta(hours=1))
+        Lesson.objects.create(
+            title="Mat", coach="Ana", coach_account=self.ana, room="Sala 2", capacity=4,
+            mode="mat", starts=timezone.now() - timedelta(hours=3),
+        )
+        today = timezone.localdate()
+        sheets = {s["name"]: s for s in staffing.payroll(today - timedelta(days=1), today)}
+        self.assertEqual((sheets["Luis"]["classes"], sheets["Luis"]["students"]), (1, 1))
+        self.assertEqual(sheets["Luis"]["total"], Decimal("225"))
+        self.assertTrue(sheets["Luis"]["lines"][0]["substitute"])
+        self.assertEqual(sheets["Ana"]["total"], Decimal("200"))
+        self.client.force_login(self.luis)
+        self.assertContains(self.client.get("/coach/liquidacion/"), "225.00")
+        desk = get_user_model().objects.create_user("desk", is_staff=True)
+        self.client.force_login(desk)
+        self.assertEqual(self.client.get("/equipo/nomina/").status_code, 403)
+        desk.user_permissions.set(Permission.objects.filter(codename="view_coachprofile"))
+        page = self.client.get("/equipo/nomina/")
+        self.assertContains(page, "425.00")
+        csv_file = self.client.get("/equipo/nomina/?formato=csv").content.decode("utf-8-sig")
+        self.assertIn("Luis", csv_file)
+        self.assertIn("225.00", csv_file)

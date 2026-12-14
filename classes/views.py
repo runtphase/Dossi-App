@@ -40,6 +40,7 @@ from .booking import (
     staff_name,
 )
 from .waiver import accept_waiver, needs_waiver
+from .staffing import is_coach
 from .scheduling import (
     blocked_until,
     free_slots,
@@ -52,15 +53,7 @@ from .scheduling import (
 
 def brand(request):
     user = getattr(request, "user", None)
-    teaches = bool(
-        user
-        and user.is_authenticated
-        and (
-            user.teaching_lessons.exists()
-            or user.services.exists()
-            or user.appointments_given.exists()
-        )
-    )
+    teaches = bool(user and user.is_authenticated and is_coach(user))
     return {
         "studio_name": settings.STUDIO_NAME,
         "teaches": teaches,

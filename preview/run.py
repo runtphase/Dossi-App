@@ -16,9 +16,10 @@ def seed():
     from classes.credits import move
     from classes.waiver import accept_waiver
     from classes.models import (
-        Availability, Booking, Lesson, Package, Policy, Service, StaffNote,
-        StudentProfile, Tag, Wallet,
+        Availability, Booking, CoachProfile, Lesson, Package, Policy, Service, StaffNote,
+        StudentProfile, SubRequest, Tag, Wallet,
     )
+    from classes.staffing import request_sub
     from decimal import Decimal
     from classes.packages import sell
 
@@ -66,10 +67,24 @@ def seed():
                     "view_purchase",
                     "add_purchase",
                     "change_purchase",
+                    "view_coachprofile",
+                    "change_coachprofile",
+                    "view_subrequest",
+                    "change_subrequest",
                 ],
             )
         )
         Lesson.objects.filter(coach="Ana Ruiz").update(coach_account=coach)
+        luis, _ = users.get_or_create(
+            username="luis", defaults={"first_name": "Luis", "last_name": "Vega"}
+        )
+        Lesson.objects.filter(coach="Luis Vega").update(coach_account=luis)
+        for person, base in [(coach, "220"), (luis, "200")]:
+            CoachProfile.objects.get_or_create(
+                user=person,
+                defaults={"rate_class": Decimal(base), "rate_student": Decimal("20"),
+                          "rate_appointment": Decimal("350")},
+            )
         first = Lesson.objects.filter(
             coach_account=coach, starts__date=timezone.localdate()
         ).first()
@@ -126,6 +141,12 @@ def seed():
                         reception)
             sale.expires = timezone.now() + timedelta(days=5)
             sale.save(update_fields=["expires"])
+        if not SubRequest.objects.exists():
+            later = Lesson.objects.filter(
+                coach_account=luis, starts__gt=timezone.now() + timedelta(days=1)
+            ).first()
+            if later:
+                request_sub(later, luis, "Cita médica")
         leo = users.get(username="leo")
         if not leo.purchases.exists():
             sell(leo, Package.objects.get(name="Mensual ilimitado"), "efectivo",

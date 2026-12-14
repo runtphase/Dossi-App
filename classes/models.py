@@ -55,6 +55,12 @@ class Lesson(models.Model):
     def ends(self):
         return self.starts + timedelta(minutes=self.minutes)
 
+    @property
+    def substitute_of(self):
+        """Nombre del coach original si la clase la cubre un suplente."""
+        request = self.sub_requests.filter(status="cubierta").order_by("-taken_at").first()
+        return request.original_coach if request and request.taken_by_id == self.coach_account_id else ""
+
 
 class Wallet(models.Model):
     user = models.OneToOneField(
@@ -514,10 +520,14 @@ class StaffNote(models.Model):
         verbose_name_plural = "notas internas"
 
 
+def amount_label(amount):
+    return f"${amount:,.2f}"
+
+
 def money(amount):
     if not amount:
         return "Sin costo"
-    return f"${amount:,.2f} {settings.STUDIO_CURRENCY}"
+    return f"{amount_label(amount)} {settings.STUDIO_CURRENCY}"
 
 
 class Package(models.Model):
@@ -651,3 +661,75 @@ class LotEntry(models.Model):
 
     class Meta:
         verbose_name = "uso de paquete"
+
+
+class CoachProfile(models.Model):
+    """Datos de pago y suplencias de quien imparte clases o citas."""
+
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL,
+        verbose_name="Coach",
+        on_delete=models.CASCADE,
+        related_name="coach_profile",
+    )
+    active = models.BooleanField("Activo", default=True)
+    substitutes = models.BooleanField("Puede cubrir suplencias", default=True)
+    rate_class = models.DecimalField(
+        "Pago por clase impartida", max_digits=8, decimal_places=2, default=Decimal("0"),
+        validators=[MinValueValidator(Decimal("0"))],
+    )
+    rate_student = models.DecimalField(
+        "Pago adicional por alumno", max_digits=8, decimal_places=2, default=Decimal("0"),
+        validators=[MinValueValidator(Decimal("0"))],
+        help_text="Por cada alumno inscrito que no faltó.",
+    )
+    rate_appointment = models.DecimalField(
+        "Pago por cita", max_digits=8, decimal_places=2, default=Decimal("0"),
+        validators=[MinValueValidator(Decimal("0"))],
+    )
+
+    class Meta:
+        verbose_name = "coach"
+        verbose_name_plural = "coaches"
+
+    def __str__(self):
+        return self.user.get_full_name() or self.user.get_username()
+
+
+class SubRequest(models.Model):
+    """Solicitud de suplente para una clase. El primero que acepta se la queda."""
+
+    STATUSES = [
+        ("abierta", "Buscando suplente"),
+        ("cubierta", "Cubierta"),
+        ("retirada", "Retirada"),
+    ]
+    lesson = models.ForeignKey(
+        Lesson, verbose_name="Clase", on_delete=models.CASCADE, related_name="sub_requests"
+    )
+    requested_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, verbose_name="Pedida por", null=True,
+        on_delete=models.SET_NULL, related_name="+",
+    )
+    original_coach = models.CharField("Coach original", max_length=100)
+    reason = models.CharField("Motivo", max_length=200, blank=True)
+    status = models.CharField("Estado", max_length=10, choices=STATUSES, default="abierta")
+    created = models.DateTimeField("Pedida", default=timezone.now)
+    taken_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, verbose_name="Suplente", null=True, blank=True,
+        on_delete=models.SET_NULL, related_name="+",
+    )
+    taken_at = models.DateTimeField("Cubierta", null=True, blank=True)
+
+    class Meta:
+        ordering = ["lesson__starts", "pk"]
+        verbose_name = "suplencia"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["lesson"], condition=models.Q(status="abierta"),
+                name="one_open_sub_request",
+            )
+        ]
+
+    def __str__(self):
+        return f"{self.lesson} · {self.original_coach}"
