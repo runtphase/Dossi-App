@@ -1502,3 +1502,114 @@ class CalendarFeeds(TestCase):
         self.student.is_active = False
         self.student.save()
         self.assertEqual(self.client.get(f"/calendario/{feed.token}/mi.ics").status_code, 404)
+
+
+from .models import Message, MessageRecipient, Tag as StudentTag
+
+
+class StudioMessages(TestCase):
+    def setUp(self):
+        users = get_user_model().objects
+        self.desk = users.create_user("desk", is_staff=True)
+        self.desk.user_permissions.set(Permission.objects.filter(
+            codename__in=["view_message", "add_message", "view_booking", "view_studentprofile"]
+        ))
+        self.coach = users.create_user("ana", first_name="Ana", last_name="Ruiz")
+        self.lu = users.create_user("lu", first_name="Lucía", email="lu@example.com")
+        self.max = users.create_user("max", first_name="Max")
+        self.eva = users.create_user("eva", first_name="Eva", email="eva@example.com")
+        Studio.objects.update_or_create(pk=1, defaults={"name": "Dossi", "email": "hola@example.com"})
+        self.lesson = Lesson.objects.create(
+            title="Reformer", coach="Ana", coach_account=self.coach, room="Sala 1",
+            capacity=5, mode="reformer", starts=timezone.now() + timedelta(days=1),
+        )
+        for user in (self.lu, self.max):
+            Booking.objects.create(lesson=self.lesson, user=user)
+        self.tag = StudentTag.objects.create(name="Mañanas")
+        for user in (self.lu, self.eva):
+            StudentProfile.objects.get_or_create(user=user)[0].tags.add(self.tag)
+
+    def post(self, destino, subject="Cambio de sala", body="Hoy en la Sala 2."):
+        with self.captureOnCommitCallbacks(execute=True):
+            return self.client.post("/equipo/mensajes/", {"destino": destino, "subject": subject, "body": body})
+
+    def test_reception_writes_to_a_class_and_logs_each_recipient(self):
+        self.client.force_login(self.desk)
+        self.assertContains(self.client.get("/equipo/"), "Mensajes")
+        page = self.client.get(f"/equipo/mensajes/?clase={self.lesson.pk}")
+        self.assertContains(page, f'value="clase:{self.lesson.pk}" selected')
+        self.assertContains(page, "2 destinatarios.")
+        response = self.post(f"clase:{self.lesson.pk}")
+        message = Message.objects.get()
+        self.assertRedirects(response, f"/equipo/mensajes/{message.pk}/")
+        self.assertEqual(
+            dict(message.recipients.values_list("user__username", "status")),
+            {"lu": "enviado", "max": "sin_correo"},
+        )
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].subject, "Dossi · Cambio de sala")
+        self.assertEqual(mail.outbox[0].reply_to, ["hola@example.com"])
+        self.assertNotIn("novedades", mail.outbox[0].body)
+        detail = self.client.get(f"/equipo/mensajes/{message.pk}/")
+        self.assertContains(detail, "Sin correo: solo en el portal")
+        self.assertContains(self.client.get(f"/equipo/alumnos/{self.lu.pk}/"), "Mensajes recibidos")
+
+    def test_tag_messages_respect_news_opt_out(self):
+        self.client.force_login(self.lu)
+        self.client.post("/cuenta/", {"first_name": "Lucía", "last_name": "", "email": "lu@example.com"})
+        self.assertFalse(StudentProfile.objects.get(user=self.lu).accepts_news)
+        self.client.force_login(self.desk)
+        self.assertContains(self.client.get(f"/equipo/alumnos/?etiqueta={self.tag.pk}"), "Escribir a los alumnos con esta etiqueta")
+        response = self.post(f"etiqueta:{self.tag.pk}", "Taller de sábado", "Nuevo taller.")
+        self.assertContains(self.client.get(response.url), "Enviamos «Taller de sábado» a 1 alumno(s); 1 no acepta novedades.")
+        statuses = dict(MessageRecipient.objects.values_list("user__username", "status"))
+        self.assertEqual(statuses, {"lu": "no_acepta", "eva": "enviado"})
+        self.assertEqual([m.to for m in mail.outbox], [["eva@example.com"]])
+        self.assertIn("desmarca la opción en Mi cuenta: http://testserver/cuenta/", mail.outbox[0].body)
+        self.client.force_login(self.lu)
+        self.assertContains(self.client.get("/cuenta/mensajes/"), "Aún no tienes mensajes del estudio.")
+
+    def test_student_inbox_marks_messages_read(self):
+        self.client.force_login(self.desk)
+        self.post(f"clase:{self.lesson.pk}")
+        self.client.force_login(self.max)
+        self.assertContains(self.client.get("/"), '<span class="badge">1</span>')
+        inbox = self.client.get("/cuenta/mensajes/")
+        self.assertContains(inbox, "Hoy en la Sala 2.")
+        self.assertContains(inbox, "Nuevo")
+        self.assertIsNotNone(MessageRecipient.objects.get(user=self.max).read_at)
+        self.assertNotContains(self.client.get("/"), 'class="badge"')
+
+    def test_coach_writes_to_own_class_only(self):
+        other = get_user_model().objects.create_user("luis")
+        self.client.force_login(other)
+        self.assertEqual(self.client.post(f"/coach/clases/{self.lesson.pk}/mensaje/", {"subject": "x", "body": "y"}).status_code, 404)
+        self.client.force_login(self.coach)
+        self.assertContains(self.client.get(f"/coach/?clase={self.lesson.pk}"), "Escribir a los inscritos")
+        with self.captureOnCommitCallbacks(execute=True):
+            self.client.post(f"/coach/clases/{self.lesson.pk}/mensaje/", {"subject": "Calcetines", "body": "Traigan calcetines."})
+        message = Message.objects.get()
+        self.assertEqual((message.role, message.sender, message.recipients.count()), ("coach", self.coach, 2))
+        self.assertContains(self.client.get(f"/coach/?clase={self.lesson.pk}"), "Calcetines")
+        old = Lesson.objects.create(
+            title="Mat", coach="Ana", coach_account=self.coach, room="Sala 1", capacity=5,
+            mode="mat", starts=timezone.now() - timedelta(days=3),
+        )
+        self.assertEqual(self.client.post(f"/coach/clases/{old.pk}/mensaje/", {"subject": "x", "body": "y"}).status_code, 403)
+        self.client.force_login(self.desk)
+        self.assertContains(self.client.get("/equipo/mensajes/"), "Ana Ruiz (coach)")
+        self.client.force_login(self.lu)
+        self.assertContains(self.client.get("/cuenta/mensajes/"), "Ana Ruiz")
+
+    def test_permissions_and_empty_audience(self):
+        viewer = get_user_model().objects.create_user("viewer", is_staff=True)
+        viewer.user_permissions.set(Permission.objects.filter(codename="view_message"))
+        self.client.force_login(viewer)
+        self.assertNotContains(self.client.get("/equipo/mensajes/"), "<h2>Escribir</h2>")
+        self.assertEqual(self.post(f"clase:{self.lesson.pk}").status_code, 403)
+        empty = StudentTag.objects.create(name="Vacía")
+        self.client.force_login(self.desk)
+        response = self.post(f"etiqueta:{empty.pk}")
+        self.assertContains(response, "No hay alumnos a quienes escribir.")
+        self.assertContains(self.post("clase:999"), "Elige una clase o una etiqueta.")
+        self.assertFalse(Message.objects.exists())

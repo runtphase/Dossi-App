@@ -1,0 +1,5 @@
+{% extends "base.html" %}{% block title %}Mensajes{% endblock %}{% block body %}
+<a class="back" href="{% url 'account' %}">← Mi cuenta</a>
+<p class="kicker">{{ studio_name }}</p><h1>Mensajes</h1>
+<p class="muted">Avisos de recepción y de tus coaches. También te llegan por correo si tienes uno en <a href="{% url 'account' %}">Mi cuenta</a>.</p>
+<section class="narrow">{% for item in received %}<article class="card message{% if not item.read_at %} unread{% endif %}"><small>{{ item.message.created|date:"l j F · H:i" }} · {{ item.sender_name }}{% if not item.read_at %} · <strong>Nuevo</strong>{% endif %}</small><h2>{{ item.message.subject }}</h2><p class="message-body">{{ item.message.body }}</p>{% if item.message.lesson %}<p><a href="{% url 'detail' item.message.lesson.pk %}">Ver la clase</a></p>{% endif %}</article>{% empty %}<p class="empty">Aún no tienes mensajes del estudio.</p>{% endfor %}</section>{% endblock %}

@@ -11,7 +11,7 @@ from django.db.models import Count, Max, Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
-from . import credits, ical, leads, packages
+from . import credits, ical, leads, messaging, packages
 from .booking import (
     BookingError,
     book_appointment,
@@ -25,6 +25,7 @@ from .models import (
     Appointment,
     Booking,
     CalendarFeed,
+    Message,
     CreditMovement,
     Lead,
     LeadNote,
@@ -213,6 +214,8 @@ def student(request, pk):
             "blocked": blocked_until(person, policy),
             "waiver_on": bool(policy.waiver_text.strip()),
             "calendar_feed": CalendarFeed.objects.filter(user=person).first(),
+            "received": person.messages_received.select_related("message")
+            .order_by("-message__created")[:10],
             "waiver_pending": needs_waiver(person, policy),
             "movements": CreditMovement.objects.filter(user=person).select_related(
                 "actor", "booking__lesson", "appointment__service"
@@ -571,3 +574,79 @@ def lead_trial(request, pk):
     except (leads.LeadError, credits.InsufficientCredits) as error:
         messages.error(request, str(error) or "No se pudo agendar.")
     return redirect("lead", pk=pk)
+
+
+def parse_audience(value):
+    """«clase:12» o «etiqueta:3» → (clase, etiqueta)."""
+    kind, _, pk = (value or "").partition(":")
+    if not pk.isdigit():
+        return None, None
+    if kind == "clase":
+        return messaging.lessons_for_desk().filter(pk=pk).first(), None
+    if kind == "etiqueta":
+        return None, Tag.objects.filter(pk=pk).first()
+    return None, None
+
+
+def with_choice(items, kind):
+    items = list(items)
+    for item in items:
+        item.choice = f"{kind}:{item.pk}"
+    return items
+
+
+@desk
+@permission_required("classes.view_message", raise_exception=True)
+def message_list(request):
+    form = messaging.MessageForm(request.POST or None)
+    chosen = request.POST.get("destino") or (
+        f"clase:{request.GET['clase']}" if request.GET.get("clase")
+        else f"etiqueta:{request.GET['etiqueta']}" if request.GET.get("etiqueta") else ""
+    )
+    if request.method == "POST":
+        if not request.user.has_perm("classes.add_message"):
+            raise PermissionDenied
+        lesson, tag = parse_audience(chosen)
+        if form.is_valid():
+            try:
+                message = messaging.send(
+                    request.user, form.cleaned_data["subject"], form.cleaned_data["body"],
+                    lesson=lesson, tag=tag,
+                    account_url=request.build_absolute_uri("/cuenta/"),
+                )
+            except messaging.MessageError as error:
+                messages.error(request, str(error))
+            else:
+                messages.success(request, messaging.summary(message))
+                return redirect("message", message.pk)
+    lesson, tag = parse_audience(chosen)
+    audience = (
+        messaging.lesson_audience(lesson) if lesson
+        else messaging.tag_audience(tag) if tag else None
+    )
+    history = Message.objects.select_related("sender", "lesson", "tag").annotate(
+        total=Count("recipients"),
+        emailed=Count("recipients", filter=Q(recipients__status="enviado")),
+        seen=Count("recipients", filter=Q(recipients__read_at__isnull=False)),
+    )[:50]
+    return render(request, "messages.html", {
+        "form": form,
+        "chosen": chosen,
+        "audience_count": None if audience is None else len(audience),
+        "lessons": with_choice(messaging.lessons_for_desk(), "clase"),
+        "tags": with_choice(Tag.objects.annotate(people=Count("studentprofile")), "etiqueta"),
+        "history": history,
+    })
+
+
+@desk
+@permission_required("classes.view_message", raise_exception=True)
+def message(request, pk):
+    item = get_object_or_404(Message.objects.select_related("sender", "lesson", "tag"), pk=pk)
+    recipients = item.recipients.select_related("user")
+    return render(request, "message.html", {
+        "item": item,
+        "sender_name": messaging.sender_name(item),
+        "recipients": recipients,
+        "seen": sum(1 for r in recipients if r.read_at),
+    })

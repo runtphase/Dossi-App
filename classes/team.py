@@ -15,7 +15,7 @@ from django.http import HttpResponse
 from .models import Appointment, Booking, Lead, Lesson, Studio, SubRequest, amount_label
 from .crm import attach_coach_info
 from .scheduling import set_attendance
-from . import reports, staffing
+from . import messaging, reports, staffing
 from .leads import trial_bookings
 from .brand import StudioForm
 
@@ -65,6 +65,10 @@ def coach_dashboard(request):
             "selected": selected,
             "selected_request": mine.get(selected.pk) if selected else None,
             "can_request": bool(selected and selected.starts > timezone.now()),
+            "can_message": bool(
+                selected and attendees and messaging.coach_can_write(request.user, selected)
+            ),
+            "class_messages": selected.messages.select_related("sender") if selected else [],
             "attendees": attendees,
             "appointments": appointments,
             "availability": request.user.availability.all(),
@@ -87,6 +91,27 @@ def coach_request_sub(request, pk):
         staffing.request_sub(lesson, request.user, request.POST.get("motivo", "").strip())
         messages.success(request, "Avisamos a los coaches disponibles. Te escribimos cuando alguien la tome.")
     except staffing.StaffingError as error:
+        messages.error(request, str(error))
+    return redirect(f"/coach/?clase={pk}")
+
+
+@login_required
+@require_POST
+def coach_message(request, pk):
+    lesson = get_object_or_404(Lesson, pk=pk, coach_account=request.user)
+    if not messaging.coach_can_write(request.user, lesson):
+        raise PermissionDenied
+    form = messaging.MessageForm(request.POST)
+    if not form.is_valid():
+        messages.error(request, "Escribe un asunto y un mensaje de hasta 2000 caracteres.")
+        return redirect(f"/coach/?clase={pk}")
+    try:
+        sent = messaging.send(
+            request.user, form.cleaned_data["subject"], form.cleaned_data["body"],
+            lesson=lesson, role="coach",
+        )
+        messages.success(request, f"Enviamos tu mensaje a {sent.recipients.count()} alumno(s). Recepción lo ve en su historial.")
+    except messaging.MessageError as error:
         messages.error(request, str(error))
     return redirect(f"/coach/?clase={pk}")
 

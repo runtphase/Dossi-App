@@ -16,6 +16,8 @@ from .models import (
     Lead,
     LeadNote,
     Lesson,
+    Message,
+    MessageRecipient,
     Package,
     Penalty,
     Policy,
@@ -617,3 +619,29 @@ class CalendarFeedAdmin(admin.ModelAdmin):
         for feed in queryset.select_related("user"):
             ical.reset(feed.user)
         self.message_user(request, f"Renovamos {queryset.count()} enlace(s).")
+
+
+class MessageRecipientInline(admin.TabularInline):
+    model = MessageRecipient
+    extra = 0
+    can_delete = False
+    readonly_fields = ("user", "email", "status", "read_at")
+
+    def has_add_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(Message)
+class MessageAdmin(admin.ModelAdmin):
+    list_display = ("subject", "audience_label", "sender", "role", "created")
+    list_filter = ("audience", "role")
+    search_fields = ("subject", "body")
+    readonly_fields = ("audience", "lesson", "tag", "audience_label", "subject", "body",
+                       "sender", "role", "created")
+    inlines = [MessageRecipientInline]
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False

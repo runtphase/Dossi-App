@@ -28,7 +28,7 @@ from .models import (
     Wallet,
     WaitlistEntry,
 )
-from . import credits, leads, packages, payments
+from . import credits, leads, messaging, packages, payments
 from .booking import (
     BookingError,
     WaiverRequired,
@@ -62,6 +62,7 @@ def brand(request):
         "teaches": teaches,
         "offers_appointments": Service.objects.filter(active=True).exists(),
         "trial_enabled": not (user and user.is_authenticated) and Policy.current().trial_enabled,
+        "unread_messages": messaging.unread(user) if user and user.is_authenticated else 0,
     }
 
 

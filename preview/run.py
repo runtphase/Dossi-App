@@ -76,6 +76,8 @@ def seed():
                     "change_lead",
                     "view_studio",
                     "change_studio",
+                    "view_message",
+                    "add_message",
                 ],
             )
         )
@@ -172,6 +174,17 @@ def seed():
             whatsapp="+52 55 1234 5678", instagram="estudio.pilates",
             email="hola@example.com",
         )
+        from classes.messaging import send
+        from classes.models import Message
+
+        if not Message.objects.exists():
+            busy = Lesson.objects.filter(
+                starts__gt=timezone.now(), bookings__active=True, cancelled=False
+            ).order_by("starts").first()
+            if busy:
+                send(reception, "Cambio de sala",
+                     "Mañana la clase será en la Sala 2, al fondo del pasillo. "
+                     "Te esperamos 10 minutos antes.", lesson=busy)
         leo = users.get(username="leo")
         if not leo.purchases.exists():
             sell(leo, Package.objects.get(name="Mensual ilimitado"), "efectivo",

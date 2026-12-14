@@ -488,6 +488,10 @@ class StudentProfile(models.Model):
         "Consentimiento aceptado", null=True, blank=True
     )
     waiver_text = models.TextField("Texto aceptado", blank=True)
+    accepts_news = models.BooleanField(
+        "Recibir novedades del estudio por correo", default=True,
+        help_text="Promociones y avisos generales. Los avisos de tus clases llegan siempre.",
+    )
 
     class Meta:
         verbose_name = "ficha de alumno"
@@ -905,3 +909,64 @@ class CalendarFeed(models.Model):
 
     def __str__(self):
         return f"Calendario de {self.user}"
+
+
+class Message(models.Model):
+    """Mensaje de recepción o de un coach a los inscritos de una clase o a una etiqueta."""
+
+    AUDIENCES = [("clase", "Inscritos de una clase"), ("etiqueta", "Alumnos con una etiqueta")]
+    ROLES = [("recepcion", "Recepción"), ("coach", "Coach")]
+
+    audience = models.CharField("Destinatarios", max_length=10, choices=AUDIENCES)
+    lesson = models.ForeignKey(
+        Lesson, verbose_name="Clase", null=True, blank=True,
+        on_delete=models.SET_NULL, related_name="messages",
+    )
+    tag = models.ForeignKey(
+        Tag, verbose_name="Etiqueta", null=True, blank=True, on_delete=models.SET_NULL,
+    )
+    audience_label = models.CharField("A quién", max_length=200)
+    subject = models.CharField("Asunto", max_length=120)
+    body = models.TextField("Mensaje", max_length=2000)
+    sender = models.ForeignKey(
+        settings.AUTH_USER_MODEL, verbose_name="Enviado por", null=True,
+        on_delete=models.SET_NULL, related_name="messages_sent",
+    )
+    role = models.CharField("Desde", max_length=10, choices=ROLES, default="recepcion")
+    created = models.DateTimeField("Enviado", default=timezone.now)
+
+    class Meta:
+        ordering = ["-created"]
+        verbose_name = "mensaje"
+        verbose_name_plural = "mensajes"
+
+    def __str__(self):
+        return f"{self.subject} · {self.audience_label}"
+
+
+class MessageRecipient(models.Model):
+    STATUSES = [
+        ("enviado", "Enviado por correo"),
+        ("sin_correo", "Sin correo: solo en el portal"),
+        ("no_acepta", "No acepta novedades"),
+    ]
+
+    message = models.ForeignKey(Message, on_delete=models.CASCADE, related_name="recipients")
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, verbose_name="Alumno", on_delete=models.CASCADE,
+        related_name="messages_received",
+    )
+    email = models.CharField("Correo", max_length=254, blank=True)
+    status = models.CharField("Estado", max_length=12, choices=STATUSES)
+    read_at = models.DateTimeField("Leído", null=True, blank=True)
+
+    class Meta:
+        ordering = ["user__first_name", "user__username"]
+        constraints = [
+            models.UniqueConstraint(fields=["message", "user"], name="un_destinatario_por_mensaje")
+        ]
+        verbose_name = "destinatario"
+        verbose_name_plural = "destinatarios"
+
+    def __str__(self):
+        return f"{self.user} · {self.get_status_display()}"

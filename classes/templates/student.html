@@ -2,7 +2,7 @@
 <a class="back" href="{% url 'students' %}">← Alumnos</a>
 <p class="kicker">{{ person.username }}{% if person.email %} · {{ person.email }}{% endif %}{% if profile.phone %} · {{ profile.phone }}{% endif %} · alta {{ profile.created|date:"j M Y" }}</p>
 <h1>{{ name }}</h1>
-<p class="taglist">{% for t in profile.tags.all %}<span class="tag">{{ t.name }}</span>{% endfor %}</p>
+<p class="taglist">{% for t in profile.tags.all %}<span class="tag">{{ t.name }}</span>{% endfor %}{% if not profile.accepts_news %}<span class="tag warn">No recibe novedades</span>{% endif %}</p>
 {% if waiver_on %}{% if waiver_pending %}<p class="notice warn">Consentimiento pendiente: no puede reservar desde la web hasta aceptarlo.</p>{% else %}<p class="muted">Consentimiento aceptado el {{ profile.waiver_accepted_at|date:"j M Y H:i" }}.</p>{% endif %}{% endif %}
 {% if blocked %}<p class="notice warn">Reservas bloqueadas por inasistencias hasta el {{ blocked|date:"l j \d\e F H:i" }}. Recepción puede inscribirle igualmente.</p>{% endif %}
 {% if profile.observations %}<p class="notice"><strong>Observaciones para el coach:</strong> {{ profile.observations|linebreaksbr }}</p>{% endif %}
@@ -30,6 +30,7 @@
 <section class="card" id="notas"><h3>Notas internas</h3>
 {% if perms.classes.add_staffnote %}<form class="stack" method="post" action="{% url 'student_note' person.pk %}">{% csrf_token %}<textarea name="text" rows="3" required aria-label="Nota" placeholder="Escribe una nota para el equipo"></textarea><label><input type="checkbox" name="for_coach"> Visible para los coaches</label><button>Guardar nota</button></form>{% endif %}
 {% for n in notes %}<div class="note"><small>{{ n.created|date:"j M Y H:i" }} · {{ n.author.username|default:"—" }}{% if n.for_coach %} · visible para coaches{% endif %}</small><p>{{ n.text|linebreaksbr }}</p></div>{% empty %}<p class="muted">Sin notas.</p>{% endfor %}</section>
+{% if perms.classes.view_message and received %}<section class="card"><h3>Mensajes recibidos</h3>{% for r in received %}<p class="movement"><small>{{ r.message.created|date:"d/m H:i" }} · {{ r.get_status_display }}{% if r.read_at %} · leído{% endif %}</small><a href="{% url 'message' r.message.pk %}">{{ r.message.subject }}</a></p>{% endfor %}</section>{% endif %}
 {% if penalties %}<section class="card"><h3>Inasistencias</h3>{% for p in penalties %}<p><small>{{ p.created|date:"d/m" }}</small> {{ p.session }}{% if p.credits %} · −{{ p.credits }}{% endif %}{% if p.waived %} · condonada{% endif %}</p>{% endfor %}<a href="/recepcion/classes/penalty/?q={{ person.username }}">Gestionar inasistencias</a></section>{% endif %}
 </aside></div>
 {% endblock %}

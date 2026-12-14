@@ -742,3 +742,24 @@ input[type="color"],
     padding-bottom: 130px;
   }
 }
+.message-body {
+  white-space: pre-wrap;
+}
+.message.unread {
+  border-color: var(--accent);
+}
+.badge {
+  display: inline-block;
+  min-width: 20px;
+  margin-left: 6px;
+  padding: 0 6px;
+  border-radius: 10px;
+  background: var(--accent);
+  color: var(--accent-text);
+  font-size: 12px;
+  line-height: 20px;
+  text-align: center;
+}
+.narrow {
+  max-width: 720px;
+}

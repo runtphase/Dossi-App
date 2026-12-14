@@ -1,0 +1,10 @@
+{% extends "base.html" %}{% block title %}Mensajes{% endblock %}{% block body %}
+<a class="back" href="{% url 'team' %}">← Recepción</a>
+<p class="kicker">Recepción</p><h1>Mensajes</h1>
+<div class="split"><section>{% if perms.classes.add_message %}<form class="card stack" method="post">{% csrf_token %}<h2>Escribir</h2>
+<label>Para<select name="destino" required><option value="">Elige una clase o una etiqueta</option>
+<optgroup label="Inscritos de una clase">{% for l in lessons %}<option value="{{ l.choice }}" {% if chosen == l.choice %}selected{% endif %}>{{ l.starts|date:"D d/m H:i" }} · {{ l.title }} · {{ l.coach }}</option>{% endfor %}</optgroup>
+<optgroup label="Alumnos con una etiqueta">{% for t in tags %}<option value="{{ t.choice }}" {% if chosen == t.choice %}selected{% endif %}>{{ t.name }} · {{ t.people }} alumno{{ t.people|pluralize }}</option>{% endfor %}</optgroup></select></label>
+{% if audience_count is not None %}<p class="muted">{{ audience_count }} destinatario{{ audience_count|pluralize }}.</p>{% endif %}
+{{ form.as_p }}<p class="muted">Los avisos a una clase llegan a todos sus inscritos. Los mensajes a una etiqueta no llegan a quien desactivó las novedades en su cuenta.</p><button>Enviar</button></form>{% endif %}</section>
+<section><h2>Enviados</h2>{% for m in history %}<a class="row" href="{% url 'message' m.pk %}"><strong class="time">{{ m.created|date:"d/m" }}<small>{{ m.created|time:"H:i" }}</small></strong><div>{{ m.subject }}<small>{{ m.audience_label }} · {% if m.role == "coach" %}{{ m.sender.get_full_name|default:m.sender.username }} (coach){% else %}{{ m.sender.get_full_name|default:m.sender.username|default:"Recepción" }}{% endif %}</small></div><small>{{ m.total }} · {{ m.emailed }} por correo · {{ m.seen }} leído{{ m.seen|pluralize }}</small></a>{% empty %}<p class="empty">Aún no se ha enviado ningún mensaje.</p>{% endfor %}</section></div>{% endblock %}

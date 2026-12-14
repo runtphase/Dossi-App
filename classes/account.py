@@ -10,7 +10,7 @@ from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
 from .models import Appointment, Booking, Policy, StudentProfile, Studio
 from .waiver import accept_waiver, needs_waiver
-from . import brand, ical
+from . import brand, ical, messaging
 from .reports import student_activity
 
 
@@ -24,13 +24,13 @@ class AccountForm(forms.ModelForm):
 
     class Meta:
         model = StudentProfile
-        fields = ["phone", "emergency_contact", "observations"]
+        fields = ["phone", "emergency_contact", "observations", "accepts_news"]
         labels = {"observations": "Lesiones o cuidados que tu coach debe conocer"}
         help_texts = {"observations": "Solo lo ven tu coach y recepción."}
         widgets = {"observations": forms.Textarea(attrs={"rows": 3})}
 
     field_order = ["first_name", "last_name", "email", "phone", "emergency_contact",
-                   "observations"]
+                   "observations", "accepts_news"]
 
     def save(self, commit=True):
         profile = super().save(commit)
@@ -187,3 +187,12 @@ def appointment_calendar(request, pk):
     )
     event = ical.appointment_event(appointment, Studio.current(), request.build_absolute_uri)
     return calendar_response([event], "", request, f"cita-{appointment.pk}.ics")
+
+
+@login_required
+def inbox(request):
+    received = list(messaging.inbox(request.user)[:100])
+    messaging.mark_read(request.user)
+    for item in received:
+        item.sender_name = messaging.sender_name(item.message)
+    return render(request, "inbox.html", {"received": received})
