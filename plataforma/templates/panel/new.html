@@ -1,0 +1,6 @@
+{% extends "panel/base.html" %}{% block title %}Nuevo estudio{% endblock %}{% block body %}
+<a class="back" href="{% url 'directory' %}">← Estudios</a>
+<p class="kicker">Plataforma</p><h1>Nuevo estudio</h1>
+<section class="card narrow"><p class="muted">Se crea en borrador. Después defines su marca, enlazas su portal y conectas sus cobros.</p>
+<form class="stack" method="post">{% csrf_token %}{{ form.as_p }}<p><button>Crear en borrador</button></p></form></section>
+{% endblock %}

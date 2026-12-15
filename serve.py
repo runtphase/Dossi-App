@@ -3,6 +3,7 @@ import os
 import threading
 import time
 import django
+import django.apps
 from django.core.management import call_command
 from django.core.wsgi import get_wsgi_application
 from waitress import serve
@@ -40,7 +41,8 @@ if __name__ == "__main__":
     call_command("collectstatic", interactive=False, verbosity=0)
     application = get_wsgi_application()
     interval = int(os.getenv("REMINDER_INTERVAL_SECONDS", "300"))
-    if interval > 0:
+    # El panel central (plataforma.settings) no tiene clases ni recordatorios.
+    if interval > 0 and django.apps.apps.is_installed("classes"):
         threading.Thread(target=reminders, args=(interval,), daemon=True).start()
     proxy = (
         {"trusted_proxy": "*", "trusted_proxy_headers": {"x-forwarded-proto"}}

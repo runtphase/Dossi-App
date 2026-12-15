@@ -2,7 +2,7 @@ from django.contrib import admin
 from django.contrib.auth import views as auth
 from django.contrib.auth.views import LoginView, LogoutView
 from django.urls import path
-from classes import account, crm, team, views
+from classes import account, crm, platform_sync, team, views
 
 urlpatterns = [
     path("coach/", team.coach_dashboard, name="coach"),
@@ -143,5 +143,6 @@ urlpatterns = [
     ),
     path("salir/", LogoutView.as_view(), name="logout"),
     path("recepcion/", admin.site.urls),
+    path("plataforma/marca/", platform_sync.brand, name="platform_brand"),
     path("health/", views.health),
 ]

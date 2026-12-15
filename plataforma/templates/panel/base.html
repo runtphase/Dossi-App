@@ -1,0 +1,9 @@
+{% load static %}<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{% block title %}Estudios{% endblock %} · Administración Dossi</title>
+<link rel="stylesheet" href="{% static 'studio.css' %}"><link rel="stylesheet" href="{% static 'panel.css' %}"></head>
+<body><header><a class="wordmark" href="/"><span class="mark" aria-hidden="true">◒</span>Dossi · Administración</a>
+{% if user.is_authenticated %}<nav aria-label="Principal"><a href="{% url 'directory' %}">Estudios</a>{% if perms.plataforma.view_auditentry %}<a href="{% url 'activity' %}">Actividad</a>{% endif %}{% if perms.plataforma.manage_team %}<a href="{% url 'team' %}">Equipo</a>{% endif %}
+{% if preview_role %}<span>{{ preview_role }} · demo</span>{% else %}<form action="{% url 'logout' %}" method="post">{% csrf_token %}<button class="plain">Salir</button></form>{% endif %}</nav>{% endif %}</header>
+<main>{% for message in messages %}<p class="notice{% if message.tags == 'error' %} warn{% endif %}" role="status">{{ message }}</p>{% endfor %}{% block body %}{% endblock %}</main>
+</body></html>

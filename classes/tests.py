@@ -1,7 +1,11 @@
+import base64
+import json
+import time as clock
 from datetime import timedelta
 from django.contrib.auth import get_user_model
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.utils import timezone
+from studio.signing import HEADER, sign
 from .models import Booking, Lesson, Wallet
 
 
@@ -1764,3 +1768,58 @@ class InitialAdmin(TestCase):
         with self.assertRaises(CommandError):
             self.run_command(ADMIN_USERNAME="otra", ADMIN_PASSWORD="123")
         self.assertFalse(users.filter(username="otra").exists())
+
+
+@override_settings(PLATFORM_KEY="clave-de-enlace-de-prueba")
+class PlatformLink(TestCase):
+    """El panel central lee y publica la marca con una firma por petición."""
+
+    path = "/plataforma/marca/"
+    brand = {"name": "Estudio Centro", "accent": "#2F5D50", "address": "Calle 1",
+             "maps_url": "", "whatsapp": "+52 55 1234 5678", "instagram": "@centro",
+             "email": "hola@example.com", "phone": ""}
+
+    def send(self, data, key="clave-de-enlace-de-prueba", now=None):
+        body = json.dumps(data).encode()
+        return self.client.post(
+            self.path, body, content_type="application/json",
+            headers={HEADER: sign(key, "POST", self.path, body, now)},
+        )
+
+    def test_signed_publication_updates_the_brand(self):
+        png = b"\x89PNG\r\n\x1a\n" + b"0" * 20
+        response = self.send({**self.brand, "logo": base64.b64encode(png).decode()})
+        self.assertEqual(response.status_code, 200)
+        studio = Studio.objects.get(pk=1)
+        self.assertEqual((studio.name, studio.accent, studio.instagram),
+                         ("Estudio Centro", "#2f5d50", "centro"))
+        self.assertEqual((bytes(studio.logo), studio.logo_type, studio.logo_version),
+                         (png, "image/png", 1))
+        self.send({**self.brand, "logo": base64.b64encode(png).decode()})
+        self.assertEqual(Studio.objects.get(pk=1).logo_version, 1)
+        self.send({**self.brand, "remove_logo": True})
+        self.assertEqual(Studio.objects.get(pk=1).logo_type, "")
+        self.assertContains(self.client.get("/"), "Estudio Centro")
+
+    def test_rejects_bad_signature_old_message_and_bad_data(self):
+        Studio.current()
+        self.assertEqual(self.send(self.brand, key="otra-clave").status_code, 403)
+        self.assertEqual(self.send(self.brand, now=clock.time() - 3600).status_code, 403)
+        self.assertEqual(self.client.post(self.path, b"{}", content_type="application/json").status_code, 403)
+        self.assertEqual(self.send({**self.brand, "accent": "rojo"}).status_code, 400)
+        self.assertEqual(
+            self.send({**self.brand, "logo": base64.b64encode(b"<svg></svg>").decode()}).status_code, 400
+        )
+        self.assertNotEqual(Studio.objects.get(pk=1).name, "Estudio Centro")
+
+    def test_signed_read_returns_the_live_brand(self):
+        self.send(self.brand)
+        response = self.client.get(
+            self.path, headers={HEADER: sign("clave-de-enlace-de-prueba", "GET", self.path)}
+        )
+        self.assertEqual(response.json()["brand"]["name"], "Estudio Centro")
+        self.assertEqual(self.client.get(self.path).status_code, 403)
+
+    @override_settings(PLATFORM_KEY="")
+    def test_unlinked_studio_has_no_endpoint(self):
+        self.assertEqual(self.send(self.brand).status_code, 404)

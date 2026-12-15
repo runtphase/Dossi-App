@@ -1,0 +1,4 @@
+{% extends "panel/base.html" %}{% block title %}Entrar{% endblock %}{% block body %}
+<section class="account"><p class="kicker">Equipo de la plataforma</p><h1>Entrar</h1>
+<form method="post">{% csrf_token %}{{ form.as_p }}<input type="hidden" name="next" value="{{ next }}"><button>Entrar</button></form>
+<p class="muted">¿Sin acceso? Pide a administración un enlace para elegir tu contraseña.</p></section>{% endblock %}

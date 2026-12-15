@@ -2,7 +2,7 @@ from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.http import HttpResponseForbidden
 
-ACCOUNTS = {"alumno": "paula", "coach": "ana", "recepcion": "recepcion"}
+ACCOUNTS = {"alumno": "paula", "coach": "ana", "recepcion": "recepcion", "plataforma": "ada"}
 
 
 def label(request):

@@ -33,7 +33,24 @@ La vista del coach está en `/coach/`. Para habilitarla, asigna la cuenta corres
 
 ### Vistas locales de muestra
 
-Desde la raíz y con el entorno virtual activo, ejecutar `python -m preview.run seed`. Iniciar en terminales separadas `python -m preview.run alumno`, `python -m preview.run coach`, `python -m preview.run recepcion` y `python -m preview.run plataforma`. Abrir respectivamente los puertos 8131 en `/`, 8132 en `/coach/`, 8133 en `/equipo/` y 8134 en `/` de 127.0.0.1. Los tres primeros comparten una base local de muestra y el cuarto presenta un directorio ficticio. La imagen Docker incluye únicamente la aplicación del estudio.
+Desde la raíz y con el entorno virtual activo, ejecutar `python -m preview.run seed`. Iniciar en terminales separadas `python -m preview.run alumno`, `python -m preview.run coach`, `python -m preview.run recepcion` y `python -m preview.run plataforma`. Abrir respectivamente los puertos 8131 en `/`, 8132 en `/coach/`, 8133 en `/equipo/` y 8134 en `/` de 127.0.0.1. Los tres primeros comparten una base local de muestra. El cuarto es el panel central con cinco estudios ficticios; su ficha «Estudio Centro» está enlazada con el portal de muestra del puerto 8131, así que publicar su marca cambia ese portal.
+
+## Panel central de administración
+
+El equipo de la plataforma administra la marca blanca de todos los estudios desde un servicio aparte, con su propia base de datos y sus propias cuentas. No guarda datos de alumnos. El plan completo está en [Operación de la plataforma](docs/specs/2026-12-08-operacion-marca-blanca.md).
+
+- **Estudios** (`/`): directorio con etapa, marca, salud del portal, cobros y responsable; filtros por etapa, búsqueda y la lista de lo que pide atención. «Nuevo estudio» crea la ficha en borrador.
+- **Ficha del estudio** (`/estudios/<identificador>/`): resumen con los pasos del alta, y las pestañas Marca blanca, Configuración, Alta técnica, Cobros e Historial.
+- **Marca blanca**: nombre público, color de acento, logotipo y contacto, con vista previa. Se guarda como borrador y «Publicar en el portal» la envía al portal del estudio, donde la ven alumnos, coaches y recepción. Cada publicación queda como versión y se puede restaurar. «Comparar con el portal» muestra lo que el portal tiene ahora, porque recepción también puede cambiar la marca en `/equipo/marca/`; la última publicación o edición es la que queda.
+- **Alta técnica**: URL del portal, dominio, servicio, volumen y versión; comprobación de salud contra `/health/`; y la clave de enlace del estudio.
+- **Cobros**: proveedor, estado de la cuenta e identificador del vendedor. Solo metadatos: los tokens viven en el servicio del estudio.
+- **Configuración**: etapa, responsables, zona horaria, moneda, idioma y módulos contratados. Es el registro operativo: la zona horaria y la moneda del portal se siguen aplicando con sus variables, y los módulos todavía no activan ni desactivan funciones.
+- **Actividad** (`/actividad/`) e Historial: cada cambio con autor, fecha y el antes y el después.
+- **Equipo** (`/equipo/`): tres roles. Soporte consulta, Operaciones crea y edita estudios y publica su marca, Administración además gestiona el equipo. Las cuentas nuevas eligen contraseña con un enlace de un solo uso.
+
+**Enlace entre panel y portal.** El panel deriva una clave por estudio a partir de `PLATFORM_MASTER_KEY`. Se consulta en Alta técnica (cada consulta queda en el historial) y se copia a la variable privada `PLATFORM_KEY` del servicio del estudio. Con ella el portal acepta en `/plataforma/marca/` solo peticiones firmadas y recientes; sin `PLATFORM_KEY` esa ruta no existe. Rotar la clave invalida la anterior.
+
+**Despliegue.** Un servicio más con la misma imagen y un volumen propio, con `DJANGO_SETTINGS_MODULE=plataforma.settings`, `SECRET_KEY`, `PLATFORM_MASTER_KEY` (al menos 40 caracteres) y `ADMIN_USERNAME`/`ADMIN_PASSWORD` para la primera cuenta. Sus pruebas se ejecutan con `DJANGO_SETTINGS_MODULE=plataforma.settings python manage.py test plataforma`. Pendiente: MFA en el acceso y el alta técnica automatizada.
 
 ## Programación de clases y citas
 
