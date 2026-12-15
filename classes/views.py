@@ -24,11 +24,12 @@ from .models import (
     Package,
     Purchase,
     Service,
+    Spot,
     Studio,
     Wallet,
     WaitlistEntry,
 )
-from . import credits, leads, messaging, packages, payments
+from . import credits, leads, messaging, packages, payments, spots
 from .booking import (
     BookingError,
     WaiverRequired,
@@ -37,6 +38,7 @@ from .booking import (
     cancel_appointment as cancel_appointment_record,
     cancel_booking,
     can_change,
+    choose_spot as choose_spot_for,
     reschedule,
     staff_name,
 )
@@ -141,6 +143,8 @@ def detail(request, pk):
         user.is_authenticated and lesson.waitlist.filter(user=user).exists()
     )
     used = lesson.bookings.filter(active=True).count()
+    mine = lesson.bookings.filter(user=user, active=True).select_related("spot").first() if booked else None
+    can_choose = bool(mine and lesson.starts > timezone.now())
     state = window_state(lesson.starts, policy)
     full = used >= lesson.capacity
     queue = lesson.waitlist.count()
@@ -150,6 +154,9 @@ def detail(request, pk):
         {
             "lesson": lesson,
             "booked": booked,
+            "my_booking": mine,
+            "seat_map": spots.seat_map(lesson, viewer=user if booked else None),
+            "choose_url": reverse("choose_spot", args=[mine.pk]) if can_choose else None,
             "waiting": waiting,
             "position": (
                 list(lesson.waitlist.values_list("user_id", flat=True)).index(user.pk)
@@ -293,11 +300,17 @@ def movements(request):
 @login_required
 def mine(request):
     now = timezone.now()
-    bookings = (
+    bookings = list(
         Booking.objects.filter(user=request.user, active=True, lesson__starts__gt=now)
-        .select_related("lesson")
+        .select_related("lesson", "spot")
         .order_by("lesson__starts")
     )
+    kinds = dict(
+        Spot.objects.filter(active=True, room__in={b.lesson.room for b in bookings})
+        .values_list("room", "kind")
+    )
+    for booking in bookings:
+        booking.map_kind = kinds.get(booking.lesson.room)
     appointments = Appointment.objects.filter(
         user=request.user, active=True, starts__gt=now
     ).select_related("service", "staff")
@@ -620,3 +633,23 @@ def studio_logo(request):
         if request.GET.get("v") == str(studio.logo_version) else "no-cache"
     )
     return response
+
+
+@login_required
+@require_POST
+def choose_spot(request, pk):
+    booking = get_object_or_404(
+        Booking.objects.select_related("lesson"), pk=pk, user=request.user, active=True
+    )
+    value = request.POST.get("equipo", "")
+    spot = get_object_or_404(Spot, pk=value) if value.isdecimal() else None
+    try:
+        choose_spot_for(booking, spot, request.user)
+    except BookingError as error:
+        messages.error(request, str(error))
+    else:
+        messages.success(
+            request, f"Listo: te esperamos en {spot.kind.lower()} {spot.label}." if spot
+            else "Quitaste tu elección; el coach te asignará un lugar."
+        )
+    return redirect("detail", booking.lesson_id)

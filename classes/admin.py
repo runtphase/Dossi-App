@@ -22,6 +22,7 @@ from .models import (
     Penalty,
     Policy,
     Purchase,
+    Spot,
     SubRequest,
     Series,
     Service,
@@ -645,3 +646,11 @@ class MessageAdmin(admin.ModelAdmin):
 
     def has_change_permission(self, request, obj=None):
         return False
+
+
+@admin.register(Spot)
+class SpotAdmin(admin.ModelAdmin):
+    list_display = ("label", "room", "kind", "row", "column", "active")
+    list_editable = ("row", "column", "active")
+    list_filter = ("room", "active")
+    search_fields = ("label", "room")

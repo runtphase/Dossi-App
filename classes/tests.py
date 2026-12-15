@@ -1613,3 +1613,110 @@ class StudioMessages(TestCase):
         self.assertContains(response, "No hay alumnos a quienes escribir.")
         self.assertContains(self.post("clase:999"), "Elige una clase o una etiqueta.")
         self.assertFalse(Message.objects.exists())
+
+
+from .models import Spot
+from .booking import choose_spot
+from . import spots as seat_maps
+
+
+class ReformerChoice(TestCase):
+    def setUp(self):
+        users = get_user_model().objects
+        self.desk = users.create_user("desk", is_staff=True)
+        self.desk.user_permissions.set(Permission.objects.filter(
+            codename__in=["view_booking", "change_booking", "view_spot", "add_spot"]
+        ))
+        self.coach = users.create_user("ana", first_name="Ana")
+        self.lu = users.create_user("lu", first_name="Lucía", email="lu@example.com")
+        self.max = users.create_user("max", first_name="Max")
+        self.lesson = Lesson.objects.create(
+            title="Reformer", coach="Ana", coach_account=self.coach, room="Sala 1",
+            capacity=6, mode="reformer", starts=timezone.now() + timedelta(days=1),
+        )
+        self.assertEqual(seat_maps.build_grid("Sala 1", "Reformer", "R", 2, 3), 6)
+        self.assertEqual(seat_maps.build_grid("Sala 1", "Reformer", "R", 2, 3), 0)
+        self.r2, self.r3 = Spot.objects.get(label="R2"), Spot.objects.get(label="R3")
+        Spot.objects.create(room="Sala 2", label="M1", kind="Mat")
+        self.lu_booking = Booking.objects.create(lesson=self.lesson, user=self.lu)
+        self.max_booking = Booking.objects.create(lesson=self.lesson, user=self.max)
+
+    def choose(self, booking, spot):
+        return self.client.post(f"/reservas/{booking.pk}/equipo/", {"equipo": spot.pk if spot else ""}, follow=True)
+
+    def test_student_picks_a_free_reformer_and_others_see_it_taken(self):
+        self.client.force_login(self.lu)
+        page = self.client.get(f"/clases/{self.lesson.pk}/")
+        self.assertContains(page, "Elige tu reformer")
+        self.assertContains(page, 'title="Elegir Reformer R2"')
+        self.assertContains(self.client.get("/reservas/"), "Elige tu reformer")
+        response = self.choose(self.lu_booking, self.r2)
+        self.assertContains(response, "Listo: te esperamos en reformer R2.")
+        self.assertContains(response, "Tu lugar: reformer R2")
+        self.lu_booking.refresh_from_db()
+        self.assertEqual(self.lu_booking.spot, self.r2)
+        self.assertContains(self.client.get("/reservas/"), "Reformer R2")
+        self.client.force_login(self.max)
+        response = self.choose(self.max_booking, self.r2)
+        self.assertContains(response, "R2 ya está ocupado. Elige otro.")
+        self.assertNotContains(response, "Lucía")
+        self.assertContains(response, "Ocupado")
+        self.assertIsNone(Booking.objects.get(pk=self.max_booking.pk).spot)
+        self.assertContains(self.choose(self.max_booking, Spot.objects.get(label="M1")), "no está disponible en la sala")
+        self.client.force_login(self.lu)
+        self.choose(self.lu_booking, self.r3)
+        self.lu_booking.refresh_from_db()
+        self.assertEqual(self.lu_booking.spot, self.r3)
+        self.assertContains(self.choose(self.lu_booking, None), "Quitaste tu elección")
+        self.client.force_login(self.max)
+        self.assertEqual(self.client.post(f"/reservas/{self.lu_booking.pk}/equipo/", {"equipo": self.r2.pk}).status_code, 404)
+
+    def test_choice_closes_when_class_starts_and_cancel_frees_spot(self):
+        choose_spot(self.lu_booking, self.r2, self.lu)
+        anonymous = self.client.get(f"/clases/{self.lesson.pk}/")
+        self.assertContains(anonymous, "5 lugares libres en el mapa")
+        Lesson.objects.filter(pk=self.lesson.pk).update(starts=timezone.now() - timedelta(minutes=5))
+        self.lu_booking.refresh_from_db()
+        with self.assertRaisesMessage(BookingError, "La clase ya comenzó."):
+            choose_spot(self.lu_booking, self.r3, self.lu)
+        choose_spot(self.lu_booking, self.r3, self.desk, by_staff=True)
+        Lesson.objects.filter(pk=self.lesson.pk).update(starts=timezone.now() + timedelta(days=1))
+        self.lu_booking.refresh_from_db()
+        cancel_booking(self.lu_booking, self.lu)
+        self.lu_booking.refresh_from_db()
+        self.assertIsNone(self.lu_booking.spot)
+        choose_spot(self.max_booking, self.r3, self.max)
+        ledger.move(self.lu, 2, "ajuste", "Alta")
+        again = book_lesson(self.lu, self.lesson, self.lu)
+        self.assertIsNone(again.spot)
+
+    def test_coach_sees_who_is_on_each_reformer(self):
+        choose_spot(self.lu_booking, self.r2, self.lu)
+        self.client.force_login(self.coach)
+        page = self.client.get(f"/coach/?clase={self.lesson.pk}")
+        self.assertContains(page, "Frente · coach")
+        self.assertContains(page, 'class="seat named"')
+        self.assertContains(page, "<b>R2</b><small>Lucía</small>", html=False)
+        self.assertContains(page, "Sin equipo: Max.")
+
+    def test_reception_assigns_and_builds_maps(self):
+        self.client.force_login(self.desk)
+        day = timezone.localtime(self.lesson.starts).date().isoformat()
+        page = self.client.get(f"/equipo/?dia={day}&clase={self.lesson.pk}")
+        self.assertContains(page, "Mapa de equipos")
+        self.assertContains(page, 'aria-label="Equipo de Max"')
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self.client.post(f"/equipo/reservas/{self.max_booking.pk}/equipo/", {"equipo": self.r3.pk})
+        self.assertRedirects(response, f"/equipo/?dia={day}&clase={self.lesson.pk}")
+        self.assertEqual(Booking.objects.get(pk=self.max_booking.pk).spot, self.r3)
+        choose_spot(self.lu_booking, self.r2, self.lu)
+        self.client.post(f"/equipo/reservas/{self.max_booking.pk}/equipo/", {"equipo": self.r2.pk})
+        self.assertEqual(Booking.objects.get(pk=self.max_booking.pk).spot, self.r3)
+        self.client.force_login(self.lu)
+        self.assertEqual(self.client.post(f"/equipo/reservas/{self.max_booking.pk}/equipo/", {"equipo": ""}).status_code, 302)
+        self.assertEqual(Booking.objects.get(pk=self.max_booking.pk).spot, self.r3)
+        self.client.force_login(self.desk)
+        listing = self.client.get("/equipo/equipos/")
+        self.assertContains(listing, "Sala 1")
+        self.client.post("/equipo/equipos/", {"room": "Sala 3", "kind": "Cama", "prefix": "C", "rows": 1, "columns": 4})
+        self.assertEqual(list(Spot.objects.filter(room="Sala 3").values_list("label", flat=True)), ["C1", "C2", "C3", "C4"])

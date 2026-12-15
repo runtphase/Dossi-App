@@ -101,10 +101,18 @@ class Booking(models.Model):
         Lesson, verbose_name="Cambiada a", null=True, blank=True,
         on_delete=models.SET_NULL, related_name="+",
     )
+    spot = models.ForeignKey(
+        "Spot", verbose_name="Equipo", null=True, blank=True,
+        on_delete=models.SET_NULL, related_name="bookings",
+    )
 
     class Meta:
         constraints = [
-            models.UniqueConstraint(fields=["user", "lesson"], name="one_booking")
+            models.UniqueConstraint(fields=["user", "lesson"], name="one_booking"),
+            models.UniqueConstraint(
+                fields=["lesson", "spot"], condition=models.Q(active=True, spot__isnull=False),
+                name="un_alumno_por_equipo",
+            ),
         ]
         verbose_name = "reserva"
 
@@ -970,3 +978,31 @@ class MessageRecipient(models.Model):
 
     def __str__(self):
         return f"{self.user} · {self.get_status_display()}"
+
+
+class Spot(models.Model):
+    """Un equipo (reformer, cama, lugar de mat) en el mapa de una sala."""
+
+    room = models.CharField(
+        "Sala", max_length=60, help_text="Escríbela igual que en las clases, por ejemplo «Sala 1».",
+    )
+    label = models.CharField("Nombre", max_length=12, help_text="Lo que ve el alumno, por ejemplo R1.")
+    kind = models.CharField("Tipo", max_length=40, default="Reformer")
+    row = models.PositiveSmallIntegerField(
+        "Fila", default=1, validators=[MinValueValidator(1)],
+        help_text="1 es la fila más cercana al coach.",
+    )
+    column = models.PositiveSmallIntegerField("Columna", default=1, validators=[MinValueValidator(1)])
+    active = models.BooleanField("Disponible", default=True, help_text="Desmárcalo si está en reparación.")
+
+    class Meta:
+        ordering = ["room", "row", "column"]
+        constraints = [
+            models.UniqueConstraint(fields=["room", "label"], name="nombre_de_equipo_unico"),
+            models.UniqueConstraint(fields=["room", "row", "column"], name="un_equipo_por_posicion"),
+        ]
+        verbose_name = "equipo"
+        verbose_name_plural = "mapa de equipos"
+
+    def __str__(self):
+        return f"{self.label} · {self.room}"

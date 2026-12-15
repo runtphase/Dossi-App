@@ -78,6 +78,9 @@ def seed():
                     "change_studio",
                     "view_message",
                     "add_message",
+                    "view_spot",
+                    "add_spot",
+                    "change_spot",
                 ],
             )
         )
@@ -185,6 +188,18 @@ def seed():
                 send(reception, "Cambio de sala",
                      "Mañana la clase será en la Sala 2, al fondo del pasillo. "
                      "Te esperamos 10 minutos antes.", lesson=busy)
+        from classes.models import Spot
+        from classes.spots import build_grid
+
+        if not Spot.objects.exists():
+            build_grid("Sala 1", "Reformer", "R", 2, 4)
+            first = Lesson.objects.filter(
+                room="Sala 1", starts__gt=timezone.now(), bookings__active=True
+            ).order_by("starts").first()
+            if first:
+                for booking, label in zip(first.bookings.filter(active=True).order_by("pk"), ["R2", "R5"]):
+                    booking.spot = Spot.objects.get(room="Sala 1", label=label)
+                    booking.save(update_fields=["spot"])
         leo = users.get(username="leo")
         if not leo.purchases.exists():
             sell(leo, Package.objects.get(name="Mensual ilimitado"), "efectivo",

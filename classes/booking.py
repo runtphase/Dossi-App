@@ -3,10 +3,10 @@ inventario, así que una reserva de mostrador ocupa la misma plaza que una del
 celular."""
 
 from datetime import timedelta
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.utils import timezone
 from . import credits
-from .models import Appointment, Policy
+from .models import Appointment, Policy, Spot
 from .packages import charge_lesson, payment_label
 from .waiver import needs_waiver
 from .scheduling import (
@@ -91,7 +91,8 @@ def cancel_booking(booking, actor, refund=None, reason=""):
         hours = Policy.current().class_cancel_hours
         refund = lesson.starts - timezone.now() >= timedelta(hours=hours)
     booking.active = False
-    booking.save(update_fields=["active"])
+    booking.spot = None
+    booking.save(update_fields=["active", "spot"])
     refund = bool(refund and booking.credits)
     if refund:
         credits.move(
@@ -153,7 +154,8 @@ def reschedule(booking, lesson, actor, by_staff=False):
         raise BookingError("Esa clase ya está completa.")
     booking.active = False
     booking.moved_to = lesson
-    booking.save(update_fields=["active", "moved_to"])
+    booking.spot = None
+    booking.save(update_fields=["active", "moved_to", "spot"])
     if booking.credits:
         credits.move(
             user, booking.credits, "devolucion", "Cambio de horario",
@@ -258,3 +260,32 @@ def cancel_appointment(appointment, actor, refund=None, reason=""):
             + (f" Te devolvimos {appointment.credits} crédito(s)." if refund else ""),
         )
     return refund
+
+
+def choose_spot(booking, spot, actor, by_staff=False):
+    """Asigna el equipo de la reserva (o lo deja sin asignar con `spot=None`). El
+    alumno elige hasta que empieza la clase; recepción también durante la clase."""
+    lesson = booking.lesson
+    if not booking.active:
+        raise BookingError("Esta reserva ya no está activa.")
+    limit = lesson.starts + timedelta(minutes=lesson.minutes) if by_staff else lesson.starts
+    if timezone.now() >= limit:
+        raise BookingError("La clase ya comenzó." if not by_staff else "La clase ya terminó.")
+    if spot is not None and (spot.room != lesson.room or not spot.active):
+        raise BookingError("Ese equipo no está disponible en la sala de esta clase.")
+    if booking.spot_id == (spot.pk if spot else None):
+        return booking
+    booking.spot = spot
+    try:
+        with transaction.atomic():
+            booking.save(update_fields=["spot"])
+    except IntegrityError:
+        booking.refresh_from_db(fields=["spot"])
+        raise BookingError(f"{spot.label} ya está ocupado. Elige otro.")
+    if by_staff and actor != booking.user and spot is not None:
+        notify(
+            booking.user, "Tu lugar en la clase",
+            f"Recepción te asignó {spot.kind.lower()} {spot.label} para {lesson.title} del "
+            f"{when(lesson.starts)}.",
+        )
+    return booking

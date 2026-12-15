@@ -1,0 +1,6 @@
+{% extends "base.html" %}{% block title %}Mapa de equipos{% endblock %}{% block body %}
+<a class="back" href="{% url 'team' %}">← Recepción</a>
+<p class="kicker">Recepción</p><h1>Mapa de equipos</h1>
+<p class="muted">En las salas con mapa cada alumno elige su equipo al reservar y el coach ve quién está en cada uno. Para mover, renombrar o poner en reparación un equipo, <a href="/recepcion/classes/spot/">edítalo en la administración</a>.</p>
+<div class="split"><section>{% for item in maps %}<article class="card"><h2>{{ item.room }}</h2>{% if item.map %}{% include "_seat_map.html" with seat_map=item.map choose_url=None config=True %}{% if item.inactive %}<p class="muted">{{ item.inactive }} en reparación.</p>{% endif %}{% else %}<p class="muted">Sin mapa: los alumnos no eligen lugar en esta sala.</p>{% endif %}</article>{% empty %}<p class="empty">Aún no hay salas.</p>{% endfor %}</section>
+{% if perms.classes.add_spot %}<section><form class="card stack" method="post">{% csrf_token %}<h2>Crear equipos</h2><datalist id="salas">{% for r in rooms %}<option value="{{ r }}">{% endfor %}</datalist>{{ form.as_p }}<button>Crear</button><p class="muted">Se numeran de la fila más cercana al coach hacia atrás. Las posiciones que ya tienen equipo no se tocan.</p></form></section>{% endif %}</div>{% endblock %}

@@ -22,6 +22,7 @@ urlpatterns = [
     path("equipo/nomina/", team.payroll, name="payroll"),
     path("equipo/reportes/", team.studio_reports, name="reports"),
     path("equipo/marca/", team.studio_brand, name="studio_brand"),
+    path("equipo/equipos/", team.equipment, name="equipment"),
     path("equipo/mensajes/", crm.message_list, name="messages"),
     path("equipo/mensajes/<int:pk>/", crm.message, name="message"),
     path("marca/logo/", views.studio_logo, name="studio_logo"),
@@ -60,6 +61,7 @@ urlpatterns = [
         name="student_cancel_appointment",
     ),
     path("equipo/asistencia/<int:pk>/", team.attendance, name="attendance"),
+    path("equipo/reservas/<int:pk>/equipo/", team.seat, name="seat"),
     path(
         "equipo/citas/<int:pk>/asistencia/",
         team.appointment_attendance,
@@ -78,6 +80,7 @@ urlpatterns = [
     path("clases/<int:pk>/espera/salir/", views.leave_waitlist, name="leave_waitlist"),
     path("reservas/<int:pk>/cancelar/", views.cancel, name="cancel"),
     path("reservas/<int:pk>/cambiar/", views.change, name="change"),
+    path("reservas/<int:pk>/equipo/", views.choose_spot, name="choose_spot"),
     path("citas/", views.services, name="services"),
     path("citas/<int:pk>/", views.book_service, name="book_service"),
     path(

@@ -763,3 +763,78 @@ input[type="color"],
 .narrow {
   max-width: 720px;
 }
+.seat-map {
+  margin: 14px 0 18px;
+}
+.room-front {
+  margin: 0 0 8px;
+  padding: 6px;
+  text-align: center;
+  font-size: 12px;
+  color: #5d6059;
+  border-bottom: 2px solid #deded9;
+}
+.seats {
+  display: grid;
+  gap: 8px;
+}
+.seat {
+  margin: 0;
+  border: 1px solid #deded9;
+  border-radius: 9px;
+  background: #fff;
+  text-align: center;
+  min-height: 58px;
+}
+.seat > button,
+.seat:not(form) {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  min-height: 58px;
+  padding: 6px 4px;
+  color: inherit;
+}
+.seat b {
+  font-size: 15px;
+}
+.seat small {
+  font-size: 11px;
+  color: #5d6059;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+form.seat.free:hover {
+  border-color: var(--accent);
+}
+.seat.taken {
+  background: #efefeb;
+  color: #8a8c86;
+}
+.seat.mine {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-text);
+}
+.seat.mine small {
+  color: var(--accent-text);
+}
+.seat-pick select {
+  padding: 4px 8px;
+  font-size: 13px;
+}
+.seat.named {
+  border-color: var(--accent);
+}
+.seat.named small {
+  color: #20211f;
+  font-weight: 600;
+}
+.seat-clear {
+  margin-bottom: 18px;
+}

@@ -1,3 +1,4 @@
+from django import forms
 from django.contrib.admin.views.decorators import staff_member_required
 from django.contrib.auth.decorators import permission_required
 from django.contrib.auth.decorators import login_required
@@ -12,12 +13,13 @@ from django.urls import reverse
 import csv
 from django.contrib import messages
 from django.http import HttpResponse
-from .models import Appointment, Booking, Lead, Lesson, Studio, SubRequest, amount_label
+from .models import Appointment, Booking, Lead, Lesson, Spot, Studio, SubRequest, amount_label
 from .crm import attach_coach_info
 from .scheduling import set_attendance
-from . import messaging, reports, staffing
+from . import messaging, reports, spots, staffing
 from .leads import trial_bookings
 from .brand import StudioForm
+from .booking import BookingError, choose_spot
 
 RECEPTION_DAYS = 14
 
@@ -45,7 +47,7 @@ def coach_dashboard(request):
         raise Http404
     selected = get_object_or_404(lessons, pk=class_id) if class_id else lessons.first()
     attendees = attach_coach_info(
-        selected.bookings.filter(active=True).select_related("user") if selected else []
+        selected.bookings.filter(active=True).select_related("user", "spot") if selected else []
     )
     appointments = attach_coach_info(appointments)
     open_requests = SubRequest.objects.filter(
@@ -70,6 +72,7 @@ def coach_dashboard(request):
             ),
             "class_messages": selected.messages.select_related("sender") if selected else [],
             "attendees": attendees,
+            "seat_map": spots.seat_map(selected, bookings=attendees, names=True) if selected else None,
             "appointments": appointments,
             "availability": request.user.availability.all(),
             "to_cover": [
@@ -245,9 +248,10 @@ def dashboard(request):
         if request.GET.get("clase", "").isdigit()
         else lessons.first()
     )
-    attendees = (
-        selected.bookings.filter(active=True).select_related("user") if selected else []
+    attendees = list(
+        selected.bookings.filter(active=True).select_related("user", "spot") if selected else []
     )
+    seat_map = spots.seat_map(selected, bookings=attendees, names=True) if selected else None
     return render(
         request,
         "team.html",
@@ -260,6 +264,9 @@ def dashboard(request):
             "lessons": lessons,
             "selected": selected,
             "attendees": attendees,
+            "seat_map": seat_map,
+            "room_spots": [c["spot"] for c in seat_map["cells"]] if seat_map else [],
+            "can_seat": bool(selected and timezone.now() < selected.starts + timedelta(minutes=selected.minutes)),
             "waiting": selected.waitlist.select_related("user") if selected else [],
             "appointments": Appointment.objects.filter(
                 starts__date=day, active=True
@@ -440,3 +447,57 @@ def studio_brand(request):
             messages.success(request, "Guardamos la marca y los datos de contacto.")
             return redirect("studio_brand")
     return render(request, "brand.html", {"form": form, "can_edit": can_edit})
+
+
+@staff_member_required(login_url="/entrar/")
+@permission_required("classes.change_booking", raise_exception=True)
+@require_POST
+def seat(request, pk):
+    booking = get_object_or_404(Booking.objects.select_related("lesson", "user"), pk=pk, active=True)
+    value = request.POST.get("equipo", "")
+    spot = get_object_or_404(Spot, pk=value) if value.isdecimal() else None
+    try:
+        choose_spot(booking, spot, request.user, by_staff=True)
+        messages.success(request, f"{booking.user.first_name or booking.user.username}: "
+                         + (f"{spot.label}." if spot else "sin equipo asignado."))
+    except BookingError as error:
+        messages.error(request, str(error))
+    day = timezone.localtime(booking.lesson.starts).date()
+    return redirect(f"/equipo/?dia={day.isoformat()}&clase={booking.lesson_id}")
+
+
+class GridForm(forms.Form):
+    room = forms.CharField(label="Sala", max_length=60,
+                           widget=forms.TextInput(attrs={"list": "salas"}))
+    kind = forms.CharField(label="Tipo de equipo", max_length=40, initial="Reformer")
+    prefix = forms.CharField(label="Prefijo", max_length=4, initial="R", required=False,
+                             help_text="R1, R2… Déjalo vacío para numerar solo con cifras.")
+    rows = forms.IntegerField(label="Filas", min_value=1, max_value=10, initial=2)
+    columns = forms.IntegerField(label="Equipos por fila", min_value=1, max_value=12, initial=5)
+
+
+@staff_member_required(login_url="/entrar/")
+@permission_required("classes.view_spot", raise_exception=True)
+def equipment(request):
+    form = GridForm(request.POST or None)
+    if request.method == "POST":
+        if not request.user.has_perm("classes.add_spot"):
+            raise PermissionDenied
+        if form.is_valid():
+            data = form.cleaned_data
+            created = spots.build_grid(data["room"].strip(), data["kind"].strip(),
+                                       data["prefix"].strip(), data["rows"], data["columns"])
+            messages.success(request, f"Creamos {created} equipo(s) en {data['room']}.")
+            return redirect("equipment")
+    maps = []
+    for room in spots.rooms():
+        room_spots = spots.room_spots(room)
+        maps.append({
+            "room": room,
+            "map": {
+                "cells": [{"spot": s, "booking": None, "taken": False, "mine": False} for s in room_spots],
+                "columns": max((s.column for s in room_spots), default=1),
+            } if room_spots else None,
+            "inactive": Spot.objects.filter(room=room, active=False).count(),
+        })
+    return render(request, "equipment.html", {"form": form, "maps": maps, "rooms": spots.rooms()})

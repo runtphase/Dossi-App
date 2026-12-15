@@ -317,6 +317,7 @@ def new_booking(starts, policy):
         "attended": False,
         "no_show": False,
         "reminded_at": reminder_mark(starts, policy),
+        "spot": None,
     }
 
 
