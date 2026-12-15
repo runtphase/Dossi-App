@@ -33,6 +33,10 @@ if __name__ == "__main__":
     os.environ.setdefault("DJANGO_SETTINGS_MODULE", "studio.settings")
     django.setup()
     call_command("migrate", interactive=False)
+    try:
+        call_command("crear_admin")
+    except Exception:
+        logging.exception("No se pudo crear el administrador inicial")
     call_command("collectstatic", interactive=False, verbosity=0)
     application = get_wsgi_application()
     interval = int(os.getenv("REMINDER_INTERVAL_SECONDS", "300"))

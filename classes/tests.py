@@ -1735,3 +1735,32 @@ class AdminPages(TestCase):
             url = f"/recepcion/classes/{model._meta.model_name}/"
             response = self.client.get(url, follow=True)
             self.assertEqual(response.status_code, 200, url)
+
+
+from io import StringIO
+from unittest import mock as env_mock
+from django.core.management import call_command
+from django.core.management.base import CommandError
+
+
+class InitialAdmin(TestCase):
+    def run_command(self, **env):
+        out = StringIO()
+        with env_mock.patch.dict("os.environ", env, clear=False):
+            call_command("crear_admin", stdout=out)
+        return out.getvalue()
+
+    def test_creates_once_and_never_changes_password(self):
+        users = get_user_model().objects
+        self.assertEqual(self.run_command(ADMIN_USERNAME="", ADMIN_PASSWORD=""), "")
+        self.assertFalse(users.exists())
+        self.run_command(ADMIN_USERNAME="duena", ADMIN_PASSWORD="una-clave-larga-123")
+        admin = users.get(username="duena")
+        self.assertTrue(admin.is_superuser and admin.is_staff)
+        out = self.run_command(ADMIN_USERNAME="duena", ADMIN_PASSWORD="otra-clave-distinta-456")
+        self.assertIn("ya existe", out)
+        admin.refresh_from_db()
+        self.assertTrue(admin.check_password("una-clave-larga-123"))
+        with self.assertRaises(CommandError):
+            self.run_command(ADMIN_USERNAME="otra", ADMIN_PASSWORD="123")
+        self.assertFalse(users.filter(username="otra").exists())
