@@ -1720,3 +1720,18 @@ class ReformerChoice(TestCase):
         self.assertContains(listing, "Sala 1")
         self.client.post("/equipo/equipos/", {"room": "Sala 3", "kind": "Cama", "prefix": "C", "rows": 1, "columns": 4})
         self.assertEqual(list(Spot.objects.filter(room="Sala 3").values_list("label", flat=True)), ["C1", "C2", "C3", "C4"])
+
+
+class AdminPages(TestCase):
+    def test_every_registered_model_opens_in_reception_admin(self):
+        from django.contrib import admin as django_admin
+
+        boss = get_user_model().objects.create_superuser("boss", "boss@example.com", "una-clave-larga-123")
+        self.client.force_login(boss)
+        Studio.current()
+        for model in django_admin.site._registry:
+            if model._meta.app_label != "classes":
+                continue
+            url = f"/recepcion/classes/{model._meta.model_name}/"
+            response = self.client.get(url, follow=True)
+            self.assertEqual(response.status_code, 200, url)
