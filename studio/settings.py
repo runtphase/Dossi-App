@@ -80,6 +80,8 @@ STUDIO_CURRENCY = os.getenv("STUDIO_CURRENCY", "MXN")
 MERCADOPAGO_ACCESS_TOKEN = os.getenv("MERCADOPAGO_ACCESS_TOKEN", "")
 SESSION_COOKIE_SECURE = CSRF_COOKIE_SECURE = PRODUCTION
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https") if PRODUCTION else None
+# HSTS: el navegador solo usará HTTPS con este dominio durante un año.
+SECURE_HSTS_SECONDS = int(os.getenv("SECURE_HSTS_SECONDS", "31536000")) if PRODUCTION else 0
 DEFAULT_FROM_EMAIL = os.getenv("DEFAULT_FROM_EMAIL", "reservas@localhost")
 if os.getenv("EMAIL_HOST"):
     EMAIL_HOST = os.environ["EMAIL_HOST"]
