@@ -13,7 +13,7 @@ python -m venv .venv
 .\.venv\Scripts\python manage.py runserver
 ```
 
-Abrir http://127.0.0.1:8000/. En /recepcion/ el administrador gestiona clases, cuentas y créditos. Las cuentas registradas empiezan con saldo cero. En /equipo/ el personal autorizado consulta la agenda y pasa asistencia. El comando demo es opcional y se puede repetir. Para ejecutar las pruebas, usar `python manage.py test` con el entorno virtual activo.
+Abrir http://127.0.0.1:8000/. En /equipo/administracion/ el personal del estudio gestiona clases, series, citas, reglas, paquetes, ventas, coaches, equipos de sala y las cuentas del equipo, con vistas propias del portal. Las cuentas registradas empiezan con saldo cero. En /equipo/ el personal autorizado consulta la agenda y pasa asistencia. El comando demo es opcional y se puede repetir. Para ejecutar las pruebas, usar `python manage.py test` con el entorno virtual activo.
 
 ## Preparación para Railway
 
@@ -54,7 +54,7 @@ El equipo de la plataforma administra la marca blanca de todos los estudios desd
 
 ## Programación de clases y citas
 
-Recepción configura todo desde `/recepcion/`. El detalle funcional está en [Programación de clases y citas](docs/specs/2026-12-14-programacion-clases-citas.md).
+Recepción configura todo desde `/equipo/administracion/`: cada área se ve solo si la cuenta tiene permiso, y la titular del estudio (superusuario) reparte el acceso por área —sin acceso, consulta o gestión— en «Cuentas del equipo» y genera el enlace de un solo uso con el que cada persona elige su contraseña. La administración de Django sigue montada en `/recepcion/` como respaldo técnico, pero ninguna pantalla enlaza a ella. El detalle funcional está en [Programación de clases y citas](docs/specs/2026-12-14-programacion-clases-citas.md).
 
 - **Reglas de reserva**: cuándo abre y cierra la reserva, horas para cancelar clases y citas sin perder créditos, tamaño de la lista de espera e intervalo entre horarios de citas. Los valores por defecto son 14 días, 0 minutos, 6 horas, 24 horas, 5 lugares y 30 minutos.
 - **Clases recurrentes**: días de la semana, hora y fechas de inicio y fin. Al guardar, se crean las clases futuras. Los cambios en la serie se aplican a las fechas no modificadas individualmente. Si una clase tiene reservas y sale de la serie, se mantiene y se emite un aviso.

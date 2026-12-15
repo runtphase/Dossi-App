@@ -1,0 +1,6 @@
+{% extends "base.html" %}{% block title %}Administración{% endblock %}{% block body %}<div class="manage">
+<a class="back" href="{% url 'team' %}">← Recepción</a>
+<p class="kicker">Recepción</p><h1>Administración</h1>
+<p class="muted">Todo lo que se configura en el estudio. Solo ves las áreas a las que tu cuenta tiene acceso.</p>
+{% for name, items in groups %}<h2>{{ name }}</h2><div class="manage-grid">{% for title, intro, url in items %}<a href="{{ url }}"><strong>{{ title }}</strong><small>{{ intro }}</small></a>{% endfor %}</div>{% empty %}<p class="empty">Tu cuenta no tiene áreas de administración asignadas.</p>{% endfor %}
+</div>{% endblock %}

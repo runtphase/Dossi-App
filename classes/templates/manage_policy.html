@@ -1,0 +1,8 @@
+{% extends "base.html" %}{% block title %}Reglas de reserva{% endblock %}{% block body %}<div class="manage">
+<a class="back" href="{% url 'manage' %}">← Administración</a>
+<p class="kicker">Administración · Agenda</p><h1>Reglas de reserva</h1>
+<p class="muted">Se aplican al portal de alumnos, a los avisos y a lo que ven coaches y recepción desde el momento en que guardas.</p>
+<section class="card narrow"><form class="stack" method="post">{% csrf_token %}{{ form.non_field_errors }}
+{% for title, fields in form.groups %}<fieldset class="group"><legend>{{ title }}</legend>{% for f in fields %}<p>{{ f.errors }}{% if f.field.widget.input_type == 'checkbox' %}<label>{{ f }} {{ f.label }}</label>{% else %}{{ f.label_tag }}{{ f }}{% endif %}{% if f.help_text %}<span class="helptext">{{ f.help_text }}</span>{% endif %}</p>{% endfor %}{% if title == 'Consentimiento' and policy.waiver_updated %}<p class="muted">Versión vigente del {{ policy.waiver_updated|date:"j M Y · H:i" }}.</p>{% endif %}</fieldset>{% endfor %}
+{% if can_save %}<p><button>Guardar reglas</button></p>{% else %}<p class="muted">Tu cuenta puede consultar las reglas, pero no cambiarlas.</p>{% endif %}</form></section>
+</div>{% endblock %}

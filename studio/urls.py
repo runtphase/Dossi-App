@@ -2,7 +2,7 @@ from django.contrib import admin
 from django.contrib.auth import views as auth
 from django.contrib.auth.views import LoginView, LogoutView
 from django.urls import path
-from classes import account, crm, platform_sync, team, views
+from classes import account, crm, manage, platform_sync, team, views
 
 urlpatterns = [
     path("coach/", team.coach_dashboard, name="coach"),
@@ -19,6 +19,14 @@ urlpatterns = [
         name="coach_appointment_attendance",
     ),
     path("equipo/", team.dashboard, name="team"),
+    path("equipo/administracion/", manage.hub, name="manage"),
+    path("equipo/administracion/reglas/", manage.policy, name="manage_policy"),
+    path("equipo/administracion/cuentas/", manage.accounts, name="manage_accounts"),
+    path("equipo/administracion/cuentas/<int:pk>/", manage.account, name="manage_account"),
+    path("equipo/administracion/<slug:key>/", manage.listing, name="manage_list"),
+    path("equipo/administracion/<slug:key>/nuevo/", manage.edit, name="manage_new"),
+    path("equipo/administracion/<slug:key>/<int:pk>/", manage.edit, name="manage_edit"),
+    path("equipo/administracion/<slug:key>/<int:pk>/<slug:name>/", manage.act, name="manage_act"),
     path("equipo/nomina/", team.payroll, name="payroll"),
     path("equipo/reportes/", team.studio_reports, name="reports"),
     path("equipo/marca/", team.studio_brand, name="studio_brand"),

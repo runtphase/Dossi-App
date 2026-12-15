@@ -208,6 +208,33 @@ def seed():
             Availability.objects.get_or_create(
                 staff=coach, weekday=weekday, start=time(12), end=time(17)
             )
+        # Recepción de muestra es la titular: ve toda la administración y las cuentas.
+        users.filter(pk=reception.pk).update(is_superuser=True, first_name="Rocío",
+                                             last_name="Campos", email="rocio@example.com")
+        # Una segunda cuenta con acceso parcial, para ver los niveles por área.
+        from django.contrib.auth.models import Permission
+        from classes.manage import AREAS
+
+        helper, made = users.get_or_create(
+            username="marta", defaults={"is_staff": True, "first_name": "Marta",
+                                        "last_name": "Solís", "email": "marta@example.com"})
+        if made:
+            helper.set_unusable_password()
+            helper.save()
+            names = [name for key, _, view, manage in AREAS
+                     for name in view + (manage if key in ("agenda", "alumnos") else [])
+                     if key in ("agenda", "alumnos", "ventas", "interesados")]
+            helper.user_permissions.set(Permission.objects.filter(
+                content_type__app_label="classes", codename__in=names))
+        from classes.models import Series
+        from classes.scheduling import sync_series
+
+        if not Series.objects.exists():
+            sync_series(Series.objects.create(
+                title="Reformer sábados", mode="reformer", coach="Ana Ruiz", coach_account=coach,
+                room="Sala 2", weekdays="5", time=time(10), capacity=6,
+                first_day=timezone.localdate(), last_day=timezone.localdate() + timedelta(weeks=8),
+            ))
 
 
 def seed_platform():

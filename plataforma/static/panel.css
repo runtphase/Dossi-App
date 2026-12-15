@@ -43,132 +43,6 @@
   opacity: 0.7;
   margin-left: 4px;
 }
-.pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 13px;
-  padding: 3px 10px;
-  border-radius: 999px;
-  background: #eceee9;
-  color: #4a4d46;
-  white-space: nowrap;
-}
-.pill::before {
-  content: "";
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: #9a9d95;
-}
-.pill.ok {
-  background: #e3efe4;
-  color: #25512b;
-}
-.pill.ok::before {
-  background: #2f8a3c;
-}
-.pill.bad {
-  background: #f7e1dc;
-  color: #7c2616;
-}
-.pill.bad::before {
-  background: #c2401f;
-}
-.pill.wait {
-  background: #f6ecd2;
-  color: #6b4d06;
-}
-.pill.wait::before {
-  background: #c79612;
-}
-.table-wrap {
-  overflow-x: auto;
-  background: #fff;
-  border: 1px solid #e3e4dd;
-  border-radius: 16px;
-  padding: 6px 18px;
-}
-.report td small {
-  display: block;
-  color: #6d7069;
-}
-.report tbody tr:last-child td {
-  border-bottom: 0;
-}
-.report a.name {
-  font-weight: 600;
-  text-decoration: none;
-}
-.report a.name:hover {
-  text-decoration: underline;
-}
-.toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-  align-items: end;
-  justify-content: space-between;
-  margin-bottom: 18px;
-}
-.toolbar form {
-  display: flex;
-  gap: 8px;
-  flex: 1;
-  max-width: 420px;
-}
-.toolbar input {
-  flex: 1;
-  min-width: 0;
-  font: inherit;
-  padding: 10px 12px;
-  border: 1px solid #c9cbc4;
-  border-radius: 9px;
-  background: #fff;
-}
-.title-line {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px;
-  margin-bottom: 20px;
-}
-.title-line h1 {
-  margin: 0;
-}
-.checklist {
-  list-style: none;
-  padding: 0;
-  margin: 0 0 8px;
-}
-.checklist li {
-  display: flex;
-  gap: 12px;
-  align-items: center;
-  padding: 10px 0;
-  border-top: 1px solid #ecede8;
-}
-.checklist li:first-child {
-  border-top: 0;
-}
-.checklist b {
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  display: grid;
-  place-items: center;
-  font-size: 13px;
-  background: #eceee9;
-  color: #8a8d85;
-  flex: none;
-}
-.checklist .done b {
-  background: #2f8a3c;
-  color: #fff;
-}
-.checklist .todo {
-  color: #5d6059;
-}
 .portal-preview {
   border: 1px solid #deded9;
   border-radius: 12px;
@@ -213,63 +87,9 @@
   border-top: 1px solid #deded9;
   font-size: 13px;
 }
-.entries {
-  list-style: none;
-  padding: 0;
-  margin: 0;
-}
-.entries li {
-  padding: 14px 0;
-  border-top: 1px solid #ecede8;
-}
-.entries li:first-child {
-  border-top: 0;
-}
-.entries small {
-  display: block;
-  color: #6d7069;
-}
-.entries pre {
-  white-space: pre-wrap;
-  font: inherit;
-  font-size: 14px;
-  color: #4a4d46;
-  margin: 4px 0 0;
-}
-.keybox {
-  display: block;
-  padding: 12px;
-  background: #f3f4ef;
-  border: 1px solid #deded9;
-  border-radius: 8px;
-  font: 13px/1.4 ui-monospace, Menlo, Consolas, monospace;
-  overflow-wrap: anywhere;
-  margin: 8px 0;
-}
-.actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  align-items: center;
-}
-.actions form {
-  margin: 0;
-}
-button.small,
-.button.small {
-  padding: 7px 12px;
-  font-size: 14px;
-}
 .diff td.differs {
   color: #7c2616;
   font-weight: 600;
-}
-.card h2:first-child,
-.card h3:first-child {
-  margin-top: 0;
-}
-.card + .card {
-  margin-top: 18px;
 }
 .stack ul#id_modules {
   columns: 2;
@@ -285,46 +105,21 @@ form .field-help,
   font-size: 13px;
   color: #6d7069;
 }
-.inline-select {
-  font: inherit;
-  padding: 6px 8px;
-  border: 1px solid #c9cbc4;
-  border-radius: 7px;
-  background: #fff;
-}
 @media (max-width: 780px) {
   .split {
-    grid-template-columns: 1fr;
-  }
-  .hide-sm {
-    display: none;
-  }
-  .toolbar form {
-    flex: 1 1 100%;
-    max-width: none;
-    min-width: 0;
-  }
-  .report td small {
-    overflow-wrap: anywhere;
-  }
-  .report th,
-  .report td {
-    padding: 10px 4px;
-  }
-  .table-wrap {
-    padding: 4px 12px;
-  }
+      grid-template-columns: 1fr;
+    }
   .tabs {
-    overflow-x: auto;
-    flex-wrap: nowrap;
-  }
+      overflow-x: auto;
+      flex-wrap: nowrap;
+    }
   .tabs a {
-    white-space: nowrap;
-  }
+      white-space: nowrap;
+    }
   .stack ul#id_modules {
-    columns: 1;
-  }
+      columns: 1;
+    }
   main {
-    padding-bottom: 120px;
-  }
+      padding-bottom: 120px;
+    }
 }
