@@ -95,7 +95,7 @@ Las vistas siguen la regla del proyecto: alumno o socio, coach, y CRM del estudi
 | A-06 | Citas individuales con un coach | Marca blanca | Hecho |
 | A-07 | Ver planes, paquetes, saldo y vencimientos | Todas | Hecho |
 | A-08 | Comprar plan o paquete dentro de la app | Todas | Espera conexión |
-| A-09 | Membresía recurrente con cobro automático, pausa y baja | Glofox, Virtuagym, agregadores | Falta (hoy hay paquetes y pases por periodo, sin recurrencia) |
+| A-09 | Membresía recurrente con cobro automático, pausa y baja | Glofox, Virtuagym, agregadores | Parcial (18 de diciembre): membresía con ciclo, renovación que se registra en recepción, pausa y baja. El cobro automático espera conexión |
 | A-10 | Check-in al llegar: código QR, token numérico o geolocalización | TotalPass, Wellhub, Glofox | Parcial: código numérico de 6 dígitos que vence en 5 minutos, en «Mi pase» (18 de diciembre). Falta QR y geolocalización |
 | A-11 | Penalización por no asistir sin cancelar | Fitpass (cargo fijo), Dossi | Hecho con créditos y bloqueo; el cargo en dinero espera conexión |
 | A-12 | Consentimiento y deslinde antes de la primera reserva | Marca blanca | Hecho |
@@ -138,7 +138,7 @@ Las vistas siguen la regla del proyecto: alumno o socio, coach, y CRM del estudi
 | C-03 | Embudo de interesados y clase de prueba | Glofox, boutique | Hecho |
 | C-04 | Catálogo de paquetes y registro de ventas | Todas | Hecho |
 | C-05 | Mensajes a una clase o a un segmento | Todas | Hecho |
-| C-06 | Automatizaciones: bienvenida, inactivos, renovación | Glofox | Parcial (recordatorios y avisos de vencimiento; sin reglas configurables) |
+| C-06 | Automatizaciones: bienvenida, inactivos, renovación | Glofox | Parcial (recordatorios, avisos de vencimiento y de renovación de membresía; sin reglas configurables) |
 | C-07 | Nómina de coaches | Varias | Hecho |
 | C-08 | Reportes de ocupación, ventas y retención, con exportación | Todas | Hecho |
 | C-09 | Predicción de abandono | Glofox (lo anuncia) | Falta; hoy hay lista de alumnos sin visitas en 30 días |
@@ -187,7 +187,7 @@ Agrupadas por lo que desbloquean. El orden es una propuesta, no una decisión.
 | BE-01 | Varios estudios en una misma instalación, o aprovisionamiento automático de una instalación por estudio | D-04, D-08 | Decisión de arquitectura abierta; ver más abajo |
 | BE-02 | API para clientes distintos del portal web | A-26, D-07, frontend definitivo | Hoy las vistas devuelven HTML |
 | BE-03 | Check-in: emisión y validación de código de un solo uso, con ventana de tiempo y registro | A-10, B-08, C-12 | Hecho el 18 de diciembre: ventana de 60 minutos antes a 30 después del inicio; deshacer la asistencia borra la llegada |
-| BE-04 | Membresías recurrentes: ciclo, renovación, pausa, baja, estado de pago | A-09, C-14 | El modelo se puede construir ya; el cobro espera conexión |
+| BE-04 | Membresías recurrentes: ciclo, renovación, pausa, baja, estado de pago | A-09, C-14 | Hecho el 18 de diciembre sin cobro automático: la renovación es una venta pendiente que recepción registra |
 | BE-05 | Módulos por estudio aplicados de verdad en el portal | D-05 | Hecho el 18 de diciembre |
 | BE-06 | Sedes dentro de un estudio | A-23, C-13 | Afecta salas, clases, reportes y permisos |
 | BE-07 | Notificaciones por más canales: push y mensajería | A-14, C-06 | Hoy solo correo |
@@ -208,7 +208,7 @@ Agrupadas por lo que desbloquean. El orden es una propuesta, no una decisión.
 | FE-02 | Pase de entrada con código y estado | Alumno | BE-03 · Hecho |
 | FE-03 | Lector o validación de entrada | Coach y recepción | BE-03 · Hecho (captura manual; lector QR pendiente) |
 | FE-04 | Tablero de llegadas en vivo | Recepción | BE-03 · Hecho (se actualiza cada minuto) |
-| FE-05 | Mi membresía: ciclo, pausa, baja | Alumno | BE-04 |
+| FE-05 | Mi membresía: ciclo, pausa, baja | Alumno | BE-04 · Hecho; recepción tiene «Membresías» y la sección en la ficha |
 | FE-06 | Biblioteca de contenido y reproductor | Alumno | BE-09 |
 | FE-07 | Rutina del día y registro de progreso | Alumno y coach | BE-10 |
 | FE-08 | Selector de sede | Alumno | BE-06 |
@@ -292,7 +292,7 @@ Pensada para llegar a una alfa canónica sin pagos ni dominios.
 1. **DA-01 y DA-03.** Sin ellas no se puede estimar nada de lo demás. *Para avanzar se adoptan las recomendaciones iniciales (18 de diciembre): una instalación por estudio y web instalable. Se pueden revisar sin rehacer lo construido.*
 2. **Hecho: BE-05, BE-15 y F-06.** El panel fija módulos, zona horaria, moneda y límites, y el portal los obedece, como en Fitune. Es lo que convierte a Dossi en genérica.
 3. **Hecho: BE-03, FE-02, FE-03, FE-04** (módulo «Check-in con código»); DU-04 adoptado solo con reserva. Check-in. Es la función que distingue un gimnasio de un estudio y la más repetida en las referencias.
-4. **BE-04 y FE-05.** Membresía recurrente sin cobro: ciclo, pausa y baja, con el pago registrado a mano.
+4. **Hecho: BE-04 y FE-05.** Membresía recurrente sin cobro: ciclo, pausa y baja, con el pago registrado a mano.
 5. **BE-01 y FE-09.** Alta de un estudio sin intervención técnica.
 6. **FE-01, FE-10 y DV-01.** Inicio del socio y editor de marca con vista previa.
 7. **BE-07 y FE-12.** Más canales de aviso.

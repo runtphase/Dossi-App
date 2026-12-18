@@ -92,7 +92,7 @@ class ManagedSeriesForm(SeriesForm):
 class PackageForm(forms.ModelForm):
     class Meta:
         model = Package
-        fields = ["name", "description", "unlimited", "credits", "validity_days", "price",
+        fields = ["name", "description", "unlimited", "credits", "validity_days", "recurring", "price",
                   "active", "position"]
 
 
@@ -156,6 +156,7 @@ class PolicyForm(forms.ModelForm):
                       "slot_minutes"]),
         ("Cancelaciones", ["class_cancel_hours", "appointment_cancel_hours"]),
         ("Recordatorios", ["reminder_hours", "expiry_notice_days"]),
+        ("Membresías", ["renewal_notice_days", "pause_max_days"]),
         ("Clase de prueba", ["trial_enabled"]),
         ("Inasistencias", ["no_show_credits", "no_show_limit", "no_show_window_days",
                            "no_show_block_days"]),

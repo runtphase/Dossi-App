@@ -86,6 +86,7 @@ class PolicyAdmin(admin.ModelAdmin):
                                  "waitlist_size", "slot_minutes"]}),
         ("Cancelaciones", {"fields": ["class_cancel_hours", "appointment_cancel_hours"]}),
         ("Recordatorios", {"fields": ["reminder_hours", "expiry_notice_days"]}),
+        ("Membresías", {"fields": ["renewal_notice_days", "pause_max_days"]}),
         ("Clase de prueba", {"fields": ["trial_enabled"]}),
         ("Inasistencias", {"fields": ["no_show_credits", "no_show_limit",
                                       "no_show_window_days", "no_show_block_days"]}),
@@ -492,7 +493,7 @@ class TagAdmin(admin.ModelAdmin):
 class PackageAdmin(admin.ModelAdmin):
     list_display = ("name", "summary", "price_label", "active", "position")
     list_editable = ("active", "position")
-    fields = ("name", "description", "unlimited", "credits", "validity_days", "price",
+    fields = ("name", "description", "unlimited", "credits", "validity_days", "recurring", "price",
               "active", "position")
 
     @admin.display(description="Incluye")

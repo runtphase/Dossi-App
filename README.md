@@ -58,6 +58,13 @@ El equipo de la plataforma administra la marca blanca de todos los estudios desd
 
 **Despliegue.** Un servicio más con la misma imagen y un volumen propio, con `DJANGO_SETTINGS_MODULE=plataforma.settings`, `SECRET_KEY`, `PLATFORM_MASTER_KEY` (al menos 40 caracteres) y `ADMIN_USERNAME`/`ADMIN_PASSWORD` para la primera cuenta. Sus pruebas se ejecutan con `DJANGO_SETTINGS_MODULE=plataforma.settings python manage.py test plataforma`. Pendiente: MFA en el acceso y el alta técnica automatizada.
 
+## Membresías
+
+Un paquete marcado como «Membresía que se renueva» abre una membresía al venderse. No hay cargo automático: unos días antes del fin de ciclo (`Días antes del fin de ciclo…` en Reglas) se genera la venta pendiente del siguiente ciclo y se avisa al alumno; recepción registra el pago y el ciclo nuevo empieza donde acaba el actual. Sin pago, el acceso termina con el ciclo.
+- *Alumno*: «Mi membresía» (`/cuenta/membresia/`) muestra ciclo, estado y renovación; puede pausarla hasta los días que fije el estudio (0: solo recepción) y darla de baja al final del ciclo o revertir la baja. Durante la pausa no puede reservar y el ciclo se alarga esos días; no se puede pausar sobre reservas activas.
+- *Recepción*: «Membresías» (`/equipo/membresias/`) con renovaciones por cobrar, pausas y bajas programadas, y la sección «Membresías» en la ficha del alumno con las mismas acciones más «Registrar pago». Puede pausar hasta 90 días.
+- *Coach*: no ve membresías ni pagos; un alumno en pausa simplemente no aparece inscrito.
+
 ## Check-in con código
 
 Módulo «Check-in con código» (`acceso`), incluido por defecto y apagable desde el plan.

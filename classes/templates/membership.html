@@ -1,0 +1,6 @@
+{% extends "base.html" %}{% block title %}Mi membresía{% endblock %}{% block body %}
+<a class="back" href="{% url 'account' %}">← Mi cuenta</a>
+<p class="kicker">{{ studio_name }}</p><h1>Mi membresía</h1>
+<div class="split"><section>{% for m in items %}<article class="card">{% include "_membership.html" %}</article>{% empty %}<p class="empty">No tienes membresías. Las encuentras en <a href="{% url 'catalog' %}">Paquetes</a>.</p>{% endfor %}</section>
+<aside class="card"><h3>Cómo funciona</h3><p>Unos días antes de que termine tu ciclo te avisamos del cobro del siguiente; lo pagas en recepción y el ciclo nuevo empieza justo donde acaba el actual.</p>{% if pause_max %}<p>Puedes pausarla hasta {{ pause_max }} días: esos días no reservas y se suman a tu ciclo.</p>{% else %}<p>Para pausarla, habla con recepción.</p>{% endif %}<p>Si la das de baja, la sigues usando hasta el final del ciclo pagado.</p></aside></div>
+{% endblock %}

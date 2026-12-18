@@ -8,7 +8,7 @@ from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 from . import credits
-from .models import Booking, Policy, Purchase, Studio
+from .models import Booking, Membership, Policy, Purchase, Studio
 from .scheduling import notify, when
 
 
@@ -17,7 +17,12 @@ class SaleError(Exception):
 
 
 def active_pass(user, at):
-    """Pase ilimitado pagado que cubre el momento `at`, el que vence antes."""
+    """Pase ilimitado pagado que cubre el momento `at`, el que vence antes.
+    Una membresía en pausa no cubre ese momento."""
+    from .memberships import paused_at
+
+    if paused_at(user, at):
+        return None
     return (
         Purchase.objects.filter(
             user=user, status="pagada", unlimited=True, starts__lte=at, expires__gt=at
@@ -117,8 +122,10 @@ def activate(purchase, actor=None, starts=None, payment_id="", now=None):
             actor=actor, purchase=purchase, now=now,
         )
     from .leads import convert
+    from .memberships import track
 
     convert(purchase.user, f"Compró {purchase.name}.")
+    track(purchase)
     validity = f" Vence el {when(purchase.expires)}." if purchase.expires else ""
     what = (
         "Tu pase ilimitado ya está activo." if purchase.unlimited
@@ -198,6 +205,9 @@ def send_expiry_notices(now=None):
         notified_at__isnull=True,
         expires__gt=now,
         expires__lte=horizon,
+    ).exclude(
+        # Las membresías que se renuevan reciben el aviso de renovación.
+        pk__in=Membership.objects.filter(status="activa", cancel_at_end=False).values("current")
     ).values_list("pk", flat=True)
     sent = 0
     for pk in list(pending):
@@ -227,5 +237,7 @@ def send_expiry_notices(now=None):
 
 
 def housekeeping(now=None):
-    """Tarea periódica: vencimientos y avisos."""
-    return expire_all(now), send_expiry_notices(now)
+    """Tarea periódica: vencimientos, avisos y renovaciones de membresías."""
+    from .memberships import run
+
+    return expire_all(now), send_expiry_notices(now), run(now)
