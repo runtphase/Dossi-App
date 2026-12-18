@@ -210,7 +210,13 @@ class SchedulingRules(TestCase):
             and at(today + timedelta(days=i), 19) > timezone.now()
         )
         self.assertEqual(result["created"], expected)
-        lessons = list(series.lessons.order_by("starts"))
+        # La fecha modificada cae en miércoles (día que la serie conserva) y la
+        # reserva en lunes (día que se retira), sea cual sea el día en que corre.
+        ordered = list(series.lessons.order_by("starts"))
+        lessons = [
+            next(l for l in ordered if timezone.localdate(l.starts).weekday() == 2),
+            next(l for l in ordered if timezone.localdate(l.starts).weekday() == 0),
+        ]
         lessons[0].coach = "Suplente"
         lessons[0].custom = True
         lessons[0].save()
