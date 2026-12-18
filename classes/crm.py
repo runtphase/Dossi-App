@@ -193,6 +193,7 @@ def student(request, pk):
             "pool": packages.pool(balance, lots),
             "catalog": Package.objects.filter(active=True),
             "memberships": membership_rows(person, now),
+            "notices": person.notices.all()[:10],
             "pause_max": 90,
             "today": timezone.localdate(),
             "methods": [m for m in Purchase.METHODS if m[0] != "en_linea"],

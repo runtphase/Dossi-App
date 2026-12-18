@@ -2409,3 +2409,60 @@ class MemberHome(TestCase):
         staff = get_user_model().objects.create_user("rocio", is_staff=True)
         self.client.force_login(staff)
         self.assertNotContains(self.client.get("/"), "Tu próxima clase")
+
+
+from .models import Notice, StudentProfile as Profile
+from .scheduling import notify as tell, send_reminders as remind
+
+
+class NoticeCenter(TestCase):
+    """Todo aviso queda en el portal; el correo opcional se puede apagar por tipo."""
+
+    def setUp(self):
+        users = get_user_model().objects
+        self.student = users.create_user("paula", email="paula@example.com")
+        self.coach = users.create_user("ana", email="ana@example.com")
+
+    def test_every_notice_is_kept_and_the_badge_clears_when_read(self):
+        with self.captureOnCommitCallbacks(execute=True):
+            tell(self.student, "Reserva confirmada", "Reservaste Reformer.")
+        self.assertEqual(len(mail.outbox), 1)
+        self.client.force_login(self.student)
+        self.assertContains(self.client.get("/"), 'Avisos<span class="badge">1</span>')
+        page = self.client.get("/cuenta/avisos/")
+        self.assertContains(page, "Reservaste Reformer.")
+        self.assertContains(page, "Nuevo")
+        self.assertNotContains(self.client.get("/"), 'Avisos<span class="badge">')
+
+    def test_reminders_can_skip_email_but_stay_in_the_portal(self):
+        self.client.force_login(self.student)
+        self.client.post("/cuenta/avisos/", {"email_notices": "on", "accepts_news": "on"})
+        self.assertFalse(Profile.objects.get(user=self.student).email_reminders)
+        lesson = Lesson.objects.create(title="Mat", coach="Ana", coach_account=self.coach,
+                                       room="Sala 1", capacity=4,
+                                       starts=timezone.now() + timedelta(hours=2))
+        Booking.objects.create(lesson=lesson, user=self.student)
+        with self.captureOnCommitCallbacks(execute=True):
+            self.assertEqual(remind(), 1)
+        self.assertEqual(mail.outbox, [])
+        notice = Notice.objects.get(user=self.student)
+        self.assertEqual((notice.kind, notice.emailed), ("recordatorio", False))
+        self.assertContains(self.client.get("/cuenta/avisos/"), "Solo en el portal")
+
+    def test_people_without_email_still_get_portal_notices(self):
+        nobody = get_user_model().objects.create_user("sin-correo")
+        tell(nobody, "Hola", "Texto")
+        self.assertEqual(Notice.objects.get(user=nobody).emailed, False)
+
+    def test_coach_and_reception_see_notices_too(self):
+        tell(self.coach, "Suplencia", "Luis pidió suplente.")
+        self.client.force_login(self.coach)
+        self.assertContains(self.client.get("/cuenta/avisos/"), "Luis pidió suplente.")
+        desk = get_user_model().objects.create_user("recepcion", is_staff=True)
+        desk.user_permissions.add(*Permission.objects.filter(
+            codename__in=["view_studentprofile", "view_booking"]))
+        self.client.force_login(desk)
+        tell(self.student, "Recordatorio de tu clase", "Te esperamos.", kind="recordatorio")
+        page = self.client.get(f"/equipo/alumnos/{self.student.pk}/")
+        self.assertContains(page, "Avisos enviados")
+        self.assertContains(page, "Recordatorio de tu clase")

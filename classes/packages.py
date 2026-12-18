@@ -231,6 +231,7 @@ def send_expiry_notices(now=None):
                 "Tu paquete está por vencer",
                 f"{what} vence el {when(lot.expires)}. Reserva tus clases antes de esa "
                 "fecha o renueva tu paquete.",
+                kind="aviso",
             )
             sent += 1
     return sent

@@ -508,6 +508,14 @@ class StudentProfile(models.Model):
         "Recibir novedades del estudio por correo", default=True,
         help_text="Promociones y avisos generales. Los avisos de tus clases llegan siempre.",
     )
+    email_reminders = models.BooleanField(
+        "Recordatorios de clases y citas por correo", default=True,
+        help_text="Siempre los verás en Avisos dentro del portal.",
+    )
+    email_notices = models.BooleanField(
+        "Avisos de vencimiento y renovación por correo", default=True,
+        help_text="Siempre los verás en Avisos dentro del portal.",
+    )
 
     class Meta:
         verbose_name = "ficha de alumno"
@@ -1153,3 +1161,31 @@ class Membership(models.Model):
         if self.renewal_id:
             return "Renovación por pagar"
         return "Activa"
+
+
+class Notice(models.Model):
+    """Aviso que el portal guarda para cada persona, además del correo."""
+
+    KINDS = [
+        ("general", "Reservas y cuenta"),
+        ("recordatorio", "Recordatorio"),
+        ("aviso", "Vencimiento o renovación"),
+    ]
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="notices"
+    )
+    kind = models.CharField("Tipo", max_length=15, choices=KINDS, default="general")
+    subject = models.CharField("Asunto", max_length=150)
+    body = models.TextField("Texto")
+    created = models.DateTimeField("Fecha", default=timezone.now)
+    read_at = models.DateTimeField("Leído", null=True, blank=True)
+    emailed = models.BooleanField("Enviado por correo", default=False)
+
+    class Meta:
+        ordering = ["-created", "-pk"]
+        indexes = [models.Index(fields=["user", "read_at"])]
+        verbose_name = "aviso"
+        verbose_name_plural = "avisos"
+
+    def __str__(self):
+        return f"{self.subject} · {self.user}"

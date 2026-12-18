@@ -1,0 +1,5 @@
+{% extends "base.html" %}{% block title %}Avisos{% endblock %}{% block body %}
+<p class="kicker">{{ studio_name }}</p><h1>Avisos</h1>
+<div class="split"><section>{% for n in items %}<article class="card notice-item{% if n.pk in unread %} unread{% endif %}"><p class="movement"><small>{{ n.created|date:"j M · H:i" }} · {{ n.get_kind_display }}{% if n.pk in unread %} · <strong>Nuevo</strong>{% endif %}</small>{% if not n.emailed %}<small>Solo en el portal</small>{% endif %}</p><h2>{{ n.subject }}</h2><p class="message-body">{{ n.body|linebreaksbr }}</p></article>{% empty %}<p class="empty">Aún no tienes avisos. Aquí verás confirmaciones, recordatorios, cambios de tus clases y vencimientos.</p>{% endfor %}</section>
+<aside class="card"><h3>Qué te llega por correo</h3><form class="stack" method="post">{% csrf_token %}{% for field in form %}<label class="check">{{ field }} {{ field.label }}</label>{% endfor %}<button>Guardar</button></form><p class="muted">Confirmaciones, cancelaciones y cambios de tus clases llegan siempre por correo. Todo queda aquí aunque apagues el correo.</p></aside></div>
+{% endblock %}

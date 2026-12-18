@@ -14,9 +14,17 @@ def when(moment):
     return date_format(timezone.localtime(moment), "l j \\d\\e F · H:i")
 
 
-def notify(user, subject, body):
-    """Envía el correo cuando la transacción se confirma, solo si hay dirección."""
-    if not user.email:
+def notify(user, subject, body, kind="general"):
+    """Guarda el aviso en el portal y lo envía por correo cuando la transacción se
+    confirma, si hay dirección y la persona no apagó ese tipo de correo."""
+    from .models import Notice, StudentProfile
+
+    emailed = bool(user.email)
+    if emailed and kind in OPTIONAL_EMAIL:
+        profile = StudentProfile.objects.filter(user=user).first()
+        emailed = not profile or getattr(profile, OPTIONAL_EMAIL[kind])
+    Notice.objects.create(user=user, kind=kind, subject=subject[:150], body=body, emailed=emailed)
+    if not emailed:
         return
     full_subject, full_body = brand.subject(subject), brand.body(body)
     transaction.on_commit(
@@ -28,6 +36,9 @@ def notify(user, subject, body):
             fail_silently=True,
         )
     )
+
+
+OPTIONAL_EMAIL = {"recordatorio": "email_reminders", "aviso": "email_notices"}
 
 
 def local_moment(day, time):
@@ -356,6 +367,7 @@ def send_reminders(now=None):
                 f"Te esperamos en {lesson.title} el {when(lesson.starts)} con "
                 f"{lesson.coach} en {lesson.room}.{link}\n\n"
                 f"{cancel_terms(policy.class_cancel_hours, 1, policy)}",
+                kind="recordatorio",
             )
             sent += 1
     appointments = Appointment.objects.filter(
@@ -379,6 +391,7 @@ def send_reminders(now=None):
                 f"Te esperamos en {appt.service.name} el {when(appt.starts)} con "
                 f"{coach}.\n\n"
                 f"{cancel_terms(policy.appointment_cancel_hours, appt.credits, policy)}",
+                kind="recordatorio",
             )
             sent += 1
     return sent

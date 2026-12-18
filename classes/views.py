@@ -67,6 +67,10 @@ def brand(request):
         "trial_enabled": (not (user and user.is_authenticated) and studio.has("interesados")
                           and Policy.current().trial_enabled),
         "unread_messages": messaging.unread(user) if user and user.is_authenticated else 0,
+        "unread_notices": (
+            user.notices.filter(read_at__isnull=True).count()
+            if user and user.is_authenticated else 0
+        ),
     }
 
 

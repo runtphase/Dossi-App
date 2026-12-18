@@ -184,6 +184,7 @@ def run(now=None):
             f"{when(membership.cycle_end)}. Para seguir sin interrupción, paga "
             f"{renewal.price_label} en recepción. Si prefieres no renovarla, puedes darla "
             "de baja desde tu cuenta.",
+            kind="aviso",
         )
         issued += 1
     ending = Membership.objects.filter(
