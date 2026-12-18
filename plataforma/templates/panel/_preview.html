@@ -1,0 +1,3 @@
+<div class="portal-preview" style="--accent:{{ tenant.accent }};--accent-text:{{ tenant.accent_text }}" id="vista"><div class="bar">{% if tenant.logo_type %}<img src="{% url 'tenant_logo' tenant.slug %}?v={{ tenant.logo_version }}" alt="{{ tenant.public_name }}">{% else %}<strong data-name>{{ tenant.public_name }}</strong>{% endif %}<span>Agenda · Mis reservas · Paquetes</span></div>
+<div class="body"><span class="day" style="background:var(--accent);color:var(--accent-text)">mié 16</span><span class="day" style="border:1px solid #d9dad5;background:#fff">jue 17</span><span class="button small">Reservar</span></div>
+<div class="foot"><pre class="signature">{{ tenant.signature }}</pre></div></div>

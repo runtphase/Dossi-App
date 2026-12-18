@@ -1,0 +1,11 @@
+{% extends "base.html" %}{% block title %}{{ member.username }}{% endblock %}{% block body %}<div class="manage">
+<a class="back" href="{% url 'manage_accounts' %}">← Cuentas del equipo</a>
+<p class="kicker">Administración · Cuentas del equipo</p><h1>{{ member.get_full_name|default:member.username }}</h1>
+<p class="muted">{{ member.username }}{% if member.email %} · {{ member.email }}{% endif %}</p>
+{% if link %}<section class="notice"><strong>Enlace para elegir contraseña</strong><code class="keybox">{{ link }}</code><p class="muted">Envíaselo por un canal seguro. Sirve una sola vez y caduca en 3 días.</p></section>{% endif %}
+<div class="split"><section class="card">{% if locked %}<h2>Acceso</h2><p class="muted">{% if member.is_superuser %}Es titular del estudio: tiene acceso a todo.{% endif %}{% if member == user %} No puedes cambiar tu propio acceso.{% endif %}</p>{% else %}<form class="stack" method="post">{% csrf_token %}<input type="hidden" name="accion" value="guardar"><h2>Acceso</h2>
+<p><label><input type="checkbox" name="activa"{% if member.is_active %} checked{% endif %}> Cuenta activa</label></p><p><label><input type="checkbox" name="staff"{% if member.is_staff %} checked{% endif %}> Entra a recepción</label></p>
+<div class="levels">{% for key, title, level in areas %}<label for="area_{{ key }}">{{ title }}</label><select class="inline-select" id="area_{{ key }}" name="area_{{ key }}">{% if level == 'mixto' %}<option value="mixto" selected>Personalizado (sin cambios)</option>{% endif %}{% for value, label in levels %}<option value="{{ value }}"{% if value == level %} selected{% endif %}>{{ label }}</option>{% endfor %}</select>{% endfor %}</div>
+<p class="muted">Consulta deja ver; Gestión además deja crear, cambiar y cancelar.</p><p><button>Guardar acceso</button></p></form>{% endif %}</section>
+<section class="card"><h2>Contraseña</h2><p class="muted">{% if member.has_usable_password %}Ya tiene contraseña. Puedes generar un enlace para que elija otra.{% else %}Todavía no ha elegido contraseña.{% endif %}</p><form method="post">{% csrf_token %}<input type="hidden" name="accion" value="enlace"><button class="secondary">Generar enlace de acceso</button></form></section></div>
+</div>{% endblock %}

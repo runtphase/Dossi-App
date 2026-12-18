@@ -1,7 +1,11 @@
+import base64
+import json
+import time as clock
 from datetime import timedelta
 from django.contrib.auth import get_user_model
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.utils import timezone
+from studio.signing import HEADER, sign
 from .models import Booking, Lesson, Wallet
 
 
@@ -1764,3 +1768,188 @@ class InitialAdmin(TestCase):
         with self.assertRaises(CommandError):
             self.run_command(ADMIN_USERNAME="otra", ADMIN_PASSWORD="123")
         self.assertFalse(users.filter(username="otra").exists())
+
+
+@override_settings(PLATFORM_KEY="clave-de-enlace-de-prueba")
+class PlatformLink(TestCase):
+    """El panel central lee y publica la marca con una firma por petición."""
+
+    path = "/plataforma/marca/"
+    brand = {"name": "Estudio Centro", "accent": "#2F5D50", "address": "Calle 1",
+             "maps_url": "", "whatsapp": "+52 55 1234 5678", "instagram": "@centro",
+             "email": "hola@example.com", "phone": ""}
+
+    def send(self, data, key="clave-de-enlace-de-prueba", now=None):
+        body = json.dumps(data).encode()
+        return self.client.post(
+            self.path, body, content_type="application/json",
+            headers={HEADER: sign(key, "POST", self.path, body, now)},
+        )
+
+    def test_signed_publication_updates_the_brand(self):
+        png = b"\x89PNG\r\n\x1a\n" + b"0" * 20
+        response = self.send({**self.brand, "logo": base64.b64encode(png).decode()})
+        self.assertEqual(response.status_code, 200)
+        studio = Studio.objects.get(pk=1)
+        self.assertEqual((studio.name, studio.accent, studio.instagram),
+                         ("Estudio Centro", "#2f5d50", "centro"))
+        self.assertEqual((bytes(studio.logo), studio.logo_type, studio.logo_version),
+                         (png, "image/png", 1))
+        self.send({**self.brand, "logo": base64.b64encode(png).decode()})
+        self.assertEqual(Studio.objects.get(pk=1).logo_version, 1)
+        self.send({**self.brand, "remove_logo": True})
+        self.assertEqual(Studio.objects.get(pk=1).logo_type, "")
+        self.assertContains(self.client.get("/"), "Estudio Centro")
+
+    def test_rejects_bad_signature_old_message_and_bad_data(self):
+        Studio.current()
+        self.assertEqual(self.send(self.brand, key="otra-clave").status_code, 403)
+        self.assertEqual(self.send(self.brand, now=clock.time() - 3600).status_code, 403)
+        self.assertEqual(self.client.post(self.path, b"{}", content_type="application/json").status_code, 403)
+        self.assertEqual(self.send({**self.brand, "accent": "rojo"}).status_code, 400)
+        self.assertEqual(
+            self.send({**self.brand, "logo": base64.b64encode(b"<svg></svg>").decode()}).status_code, 400
+        )
+        self.assertNotEqual(Studio.objects.get(pk=1).name, "Estudio Centro")
+
+    def test_signed_read_returns_the_live_brand(self):
+        self.send(self.brand)
+        response = self.client.get(
+            self.path, headers={HEADER: sign("clave-de-enlace-de-prueba", "GET", self.path)}
+        )
+        self.assertEqual(response.json()["brand"]["name"], "Estudio Centro")
+        self.assertEqual(self.client.get(self.path).status_code, 403)
+
+    @override_settings(PLATFORM_KEY="")
+    def test_unlinked_studio_has_no_endpoint(self):
+        self.assertEqual(self.send(self.brand).status_code, 404)
+
+
+class StudioAdministration(TestCase):
+    """La administración propia del estudio sustituye a la de Django en recepción."""
+
+    def setUp(self):
+        users = get_user_model().objects
+        self.boss = users.create_superuser("jefa", "jefa@example.com", "una-clave-larga-123")
+        self.desk = users.create_user("mostrador", is_staff=True)
+        self.coach = users.create_user("ana", first_name="Ana")
+        self.student = users.create_user("alumna", email="alumna@example.com")
+        self.client.force_login(self.boss)
+        self.start = (timezone.localtime() + timedelta(days=2)).replace(
+            hour=9, minute=0, second=0, microsecond=0)
+        self.lesson_data = {
+            "title": "Reformer", "mode": "reformer", "coach": "Ana", "coach_account": self.coach.pk,
+            "room": "Sala 1", "starts": self.start.strftime("%Y-%m-%dT%H:%M"), "minutes": 50,
+            "capacity": 4, "online_url": "",
+        }
+
+    def grant(self, *codenames):
+        self.desk.user_permissions.add(*Permission.objects.filter(
+            content_type__app_label="classes", codename__in=codenames))
+
+    def test_every_page_opens_and_links_no_longer_point_to_django_admin(self):
+        from .manage import SECTIONS
+
+        Studio.current()
+        for path in ["", "reglas/", "cuentas/"] + [f"{s.key}/" for s in SECTIONS]:
+            self.assertEqual(self.client.get(f"/equipo/administracion/{path}").status_code, 200, path)
+        for section in SECTIONS:
+            if section.form:
+                url = f"/equipo/administracion/{section.key}/nuevo/"
+                self.assertEqual(self.client.get(url).status_code, 200, url)
+        self.assertNotContains(self.client.get("/equipo/"), "/recepcion/")
+
+    def test_access_follows_each_account_permissions(self):
+        self.client.force_login(self.student)
+        self.assertEqual(self.client.get("/equipo/administracion/").status_code, 302)
+        self.client.force_login(self.desk)
+        self.assertEqual(self.client.get("/equipo/administracion/clases/").status_code, 403)
+        self.assertEqual(self.client.get("/equipo/administracion/cuentas/").status_code, 403)
+        self.grant("view_lesson")
+        self.assertContains(self.client.get("/equipo/administracion/"), "Clases")
+        self.assertNotContains(self.client.get("/equipo/administracion/"), "Ventas")
+        self.assertEqual(self.client.get("/equipo/administracion/clases/nuevo/").status_code, 403)
+        self.assertEqual(
+            self.client.post("/equipo/administracion/clases/nuevo/", self.lesson_data).status_code, 403)
+        self.assertFalse(Lesson.objects.exists())
+
+    def test_lessons_are_created_checked_for_clashes_and_cancelled_with_refund(self):
+        new = "/equipo/administracion/clases/nuevo/"
+        self.assertRedirects(self.client.post(new, self.lesson_data), "/equipo/administracion/clases/")
+        lesson = Lesson.objects.get()
+        self.assertEqual((lesson.coach_account, timezone.localtime(lesson.starts)),
+                         (self.coach, self.start))
+        self.assertEqual(self.client.post(new, self.lesson_data).status_code, 200)
+        self.assertEqual(Lesson.objects.count(), 1)
+        Wallet.objects.create(user=self.student, credits=1)
+        self.client.force_login(self.student)
+        self.client.post(f"/clases/{lesson.pk}/reservar/")
+        self.client.force_login(self.boss)
+        self.assertContains(self.client.get(f"/equipo/administracion/clases/{lesson.pk}/"), "1 de 4")
+        self.client.post(f"/equipo/administracion/clases/{lesson.pk}/cancelar/")
+        lesson.refresh_from_db()
+        self.assertTrue(lesson.cancelled)
+        self.assertEqual(Wallet.objects.get(user=self.student).credits, 1)
+        self.assertContains(self.client.get("/equipo/administracion/clases/?ver=canceladas"), "Reformer")
+
+    def test_series_generate_their_lessons(self):
+        day = timezone.localdate() + timedelta(days=1)
+        response = self.client.post("/equipo/administracion/series/nuevo/", {
+            "title": "Mat", "mode": "mat", "coach": "Ana", "coach_account": "", "room": "Sala 2",
+            "capacity": 8, "minutes": 50, "online_url": "", "days": [day.weekday()],
+            "time": "10:00", "first_day": day.isoformat(),
+            "last_day": (day + timedelta(days=21)).isoformat(),
+        }, follow=True)
+        self.assertContains(response, "Clases creadas: 4")
+        self.assertEqual(Lesson.objects.filter(series__title="Mat").count(), 4)
+
+    def test_rules_catalog_and_waiving_work_from_the_new_pages(self):
+        policy = {f.name: f.value_from_object(Policy.current()) for f in Policy._meta.fields
+                  if f.name not in ("id", "waiver_updated")}
+        policy.update(class_cancel_hours=12, trial_enabled="on")
+        self.assertRedirects(self.client.post("/equipo/administracion/reglas/", policy),
+                             "/equipo/administracion/reglas/")
+        self.assertEqual(Policy.current().class_cancel_hours, 12)
+        package = {"name": "10 clases", "description": "", "credits": 0, "validity_days": 30,
+                   "price": "1900", "active": "on", "position": 1}
+        self.assertContains(self.client.post("/equipo/administracion/paquetes/nuevo/", package),
+                            "Indica cuántos créditos incluye")
+        self.client.post("/equipo/administracion/paquetes/nuevo/", {**package, "credits": 10})
+        self.assertEqual(Package.objects.get().credits, 10)
+        penalty = Penalty.objects.create(user=self.student, credits=0, created_by=self.boss,
+                                         booking=Booking.objects.create(
+                                             user=self.student, no_show=True,
+                                             lesson=Lesson.objects.create(
+                                                 title="Mat", coach="Ana", room="Sala 1", capacity=2,
+                                                 mode="mat", starts=timezone.now() - timedelta(days=1))))
+        self.client.post(f"/equipo/administracion/inasistencias/{penalty.pk}/condonar/")
+        penalty.refresh_from_db()
+        self.assertTrue(penalty.waived)
+        tag = Tag.objects.create(name="Mañanas")
+        self.client.post(f"/equipo/administracion/etiquetas/{tag.pk}/eliminar/")
+        self.assertFalse(Tag.objects.exists())
+        self.assertEqual(self.client.post(
+            f"/equipo/administracion/paquetes/{Package.objects.get().pk}/eliminar/").status_code, 403)
+
+    def test_owner_sets_area_levels_and_issues_access_links(self):
+        self.client.post("/equipo/administracion/cuentas/", {
+            "accion": "nueva", "username": "nora", "first_name": "Nora", "last_name": "Paz",
+            "email": "nora@example.com"})
+        nora = get_user_model().objects.get(username="nora")
+        self.assertTrue(nora.is_staff)
+        self.assertFalse(nora.has_usable_password())
+        url = f"/equipo/administracion/cuentas/{nora.pk}/"
+        levels = {"accion": "guardar", "staff": "on", "activa": "on", "area_agenda": "gestion",
+                  "area_alumnos": "consulta", "area_ventas": "nada"}
+        self.client.post(url, levels)
+        nora = get_user_model().objects.get(pk=nora.pk)
+        self.assertTrue(nora.has_perm("classes.change_lesson"))
+        self.assertTrue(nora.has_perm("classes.view_booking"))
+        self.assertFalse(nora.has_perm("classes.change_booking"))
+        self.assertFalse(nora.has_perm("classes.view_package"))
+        self.client.post(url, {**levels, "area_agenda": "consulta"})
+        self.assertFalse(get_user_model().objects.get(pk=nora.pk).has_perm("classes.change_lesson"))
+        link = self.client.post(url, {"accion": "enlace"}).context["link"]
+        self.assertIn("/cuenta/recuperar/", link)
+        self.assertEqual(self.client.post(
+            f"/equipo/administracion/cuentas/{self.boss.pk}/", levels).status_code, 403)

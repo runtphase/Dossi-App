@@ -1,0 +1,125 @@
+/* Panel central: se apoya en studio.css y añade lo propio de la operación. */
+:root {
+  --accent: #1f3a5f;
+  --accent-text: #fff;
+}
+.tabs,
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 28px;
+}
+.tabs {
+  border-bottom: 1px solid #deded9;
+  gap: 4px;
+}
+.tabs a {
+  padding: 10px 14px;
+  text-decoration: none;
+  color: #5d6059;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+}
+.tabs a[aria-current] {
+  color: #20211f;
+  border-color: var(--accent);
+  font-weight: 600;
+}
+.chips a {
+  padding: 6px 14px;
+  border: 1px solid #d9dad5;
+  border-radius: 999px;
+  background: #fff;
+  text-decoration: none;
+  font-size: 14px;
+}
+.chips a[aria-current] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-text);
+}
+.chips small {
+  opacity: 0.7;
+  margin-left: 4px;
+}
+.portal-preview {
+  border: 1px solid #deded9;
+  border-radius: 12px;
+  overflow: hidden;
+  background: #fafaf8;
+  margin-bottom: 18px;
+}
+.portal-preview .bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  background: #fff;
+  border-bottom: 1px solid #deded9;
+  font-size: 13px;
+  color: #6d7069;
+}
+.portal-preview .bar strong {
+  font-size: 15px;
+  color: #20211f;
+}
+.portal-preview .bar img {
+  max-height: 32px;
+  max-width: 160px;
+  display: block;
+}
+.portal-preview .body {
+  padding: 18px 16px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+}
+.portal-preview .day {
+  padding: 8px 14px;
+  border-radius: 10px;
+  font-size: 13px;
+}
+.portal-preview .foot {
+  padding: 12px 16px;
+  border-top: 1px solid #deded9;
+  font-size: 13px;
+}
+.diff td.differs {
+  color: #7c2616;
+  font-weight: 600;
+}
+.stack ul#id_modules {
+  columns: 2;
+}
+.stack ul#id_modules label {
+  color: #20211f;
+  font-size: 15px;
+  padding: 3px 0;
+}
+form .field-help,
+.stack .helptext {
+  display: block;
+  font-size: 13px;
+  color: #6d7069;
+}
+@media (max-width: 780px) {
+  .split {
+      grid-template-columns: 1fr;
+    }
+  .tabs {
+      overflow-x: auto;
+      flex-wrap: nowrap;
+    }
+  .tabs a {
+      white-space: nowrap;
+    }
+  .stack ul#id_modules {
+      columns: 1;
+    }
+  main {
+      padding-bottom: 120px;
+    }
+}

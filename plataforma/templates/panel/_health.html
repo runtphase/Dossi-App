@@ -1,0 +1,1 @@
+{% if not t.service_url %}<span class="pill">Sin enlazar</span>{% elif t.healthy is None %}<span class="pill">Sin comprobar</span>{% elif t.healthy %}<span class="pill ok">Responde</span>{% else %}<span class="pill bad">No responde</span>{% endif %}

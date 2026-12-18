@@ -7,7 +7,7 @@
 | Alumno | Consultar, reservar y cancelar | Clases publicadas, reservas personales y saldo |
 | Coach | Consultar su agenda y marcar asistencia el día de clase | Clases asignadas a su cuenta y nombres de sus inscritos |
 | Recepción | Gestionar agenda, cupos, asistencia y créditos según sus permisos | Operación de su estudio |
-| Super admin de plataforma | Prototipo local de directorio con selector de estudio | Dominio, marca, etapa de alta y estado de integración |
+| Super admin de plataforma | Panel central (`plataforma/`): directorio, ficha por estudio, marca blanca con publicación al portal, alta técnica, cobros, historial y equipo con roles | Dominio, marca, etapa de alta y estado de integración |
 
 Recepción asigna la cuenta del coach al editar una clase. Dos coaches pueden tener el mismo nombre público. La cuenta asignada determina quién accede a la lista.
 
@@ -42,5 +42,7 @@ El panel interno tendrá su propio servicio, dominio, base de datos y autenticac
 | 3. Alta técnica | Asociar servicio, volumen, dominio, versión y entorno. Mostrar salud y resultados del alta. Comenzar con alta manual y automatizar después con tareas reintentables. | Un alta interrumpida se retoma sin duplicar servicio ni volumen. |
 | 4. Cobros por estudio | Elegir el proveedor habilitado, iniciar la vinculación de la cuenta vendedora y revisar el estado de conexión, último evento y fallos. | Cada pago de prueba corresponde al vendedor correcto. Los tokens están protegidos y el panel muestra solo metadatos. |
 | 5. Operación continua | Consultar incidencias, último respaldo y prueba de restauración. Archivar un estudio conservando su histórico y registrar el acceso de soporte. | El equipo identifica el estudio afectado y puede rastrear una incidencia a su evento. |
+
+**Estado al 15 de diciembre de 2026.** Hecho: entrega 1 (directorio, roles de soporte, operaciones y administración, y registro de actor, fecha y cambio; falta MFA) y entrega 2 para marca y contacto (borrador, publicación firmada al portal, versiones y restauración). De la entrega 2 quedan como registro, sin aplicarse al portal: idioma, zona horaria, política de cancelación y módulos. Entregas 3 y 4: la ficha guarda los datos y comprueba la salud, con alta y vinculación manuales. Entrega 5: pendiente.
 
 El primer incremento vendible es un estudio en pruebas que pueda vender un paquete y permitir una reserva con ese saldo. El primer incremento del panel central es el directorio persistente con permisos y auditoría.

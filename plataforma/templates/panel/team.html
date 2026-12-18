@@ -1,0 +1,12 @@
+{% extends "panel/base.html" %}{% block title %}Equipo{% endblock %}{% block body %}
+<p class="kicker">Plataforma</p><h1>Equipo</h1>
+<p class="muted">Soporte consulta. Operaciones crea y edita estudios y publica su marca. Administración además gestiona este equipo.</p>
+{% if link %}<section class="notice"><strong>Enlace de acceso para {{ link.0.get_full_name|default:link.0.username }}</strong><code class="keybox">{{ link.1 }}</code><p class="muted">Envíaselo por un canal seguro. Sirve una sola vez y caduca en 3 días.</p></section>{% endif %}
+<div class="split"><div class="table-wrap"><table class="report"><thead><tr><th>Cuenta</th><th>Rol</th><th class="hide-sm">Último acceso</th><th></th></tr></thead><tbody>
+{% for m, role in members %}<tr><td><strong>{{ m.get_full_name|default:m.username }}</strong><small>{{ m.username }}{% if m.email %} · {{ m.email }}{% endif %}</small></td>
+<td>{% if m.is_superuser or m == user %}{{ role|default:"Sin rol" }}{% else %}<form method="post">{% csrf_token %}<input type="hidden" name="accion" value="rol"><input type="hidden" name="miembro" value="{{ m.pk }}"><select class="inline-select" name="rol" aria-label="Rol de {{ m.username }}" onchange="this.form.submit()">{% if not role %}<option value="">Sin rol</option>{% endif %}{% for r in roles %}<option{% if r == role %} selected{% endif %}>{{ r }}</option>{% endfor %}</select></form>{% endif %}</td>
+<td class="hide-sm">{% if not m.is_active %}<span class="pill bad">Desactivada</span>{% elif m.last_login %}{{ m.last_login|date:"j M Y" }}{% else %}<span class="pill wait">Sin entrar</span>{% endif %}</td>
+<td>{% if m != user %}<div class="actions"><form method="post">{% csrf_token %}<input type="hidden" name="accion" value="enlace"><input type="hidden" name="miembro" value="{{ m.pk }}"><button class="secondary small">Enlace de acceso</button></form><form method="post">{% csrf_token %}<input type="hidden" name="accion" value="estado"><input type="hidden" name="miembro" value="{{ m.pk }}"><button class="plain">{% if m.is_active %}Desactivar{% else %}Reactivar{% endif %}</button></form></div>{% endif %}</td></tr>{% endfor %}
+</tbody></table></div>
+<section class="card"><h2>Añadir a alguien</h2><form class="stack" method="post">{% csrf_token %}<input type="hidden" name="accion" value="invitar">{{ form.as_p }}<p><button>Añadir cuenta</button></p></form></section></div>
+{% endblock %}

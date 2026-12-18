@@ -1,0 +1,6 @@
+{% extends "panel/base.html" %}{% block title %}{{ tenant.name }}{% endblock %}{% block body %}
+<a class="back" href="{% url 'directory' %}">← Estudios</a>
+<p class="kicker">{{ tenant.slug }} · {{ tenant.get_environment_display }}</p>
+<div class="title-line"><h1>{{ tenant.name }}</h1>{% include "panel/_stage.html" with t=tenant %}</div>
+<nav class="tabs" aria-label="Secciones del estudio"><a href="{% url 'tenant' tenant.slug %}"{% if tab == 'resumen' %} aria-current="page"{% endif %}>Resumen</a><a href="{% url 'tenant_brand' tenant.slug %}"{% if tab == 'marca' %} aria-current="page"{% endif %}>Marca blanca</a><a href="{% url 'tenant_config' tenant.slug %}"{% if tab == 'configuracion' %} aria-current="page"{% endif %}>Configuración</a><a href="{% url 'tenant_tech' tenant.slug %}"{% if tab == 'tecnica' %} aria-current="page"{% endif %}>Alta técnica</a><a href="{% url 'tenant_payments' tenant.slug %}"{% if tab == 'cobros' %} aria-current="page"{% endif %}>Cobros</a>{% if perms.plataforma.view_auditentry %}<a href="{% url 'tenant_history' tenant.slug %}"{% if tab == 'historial' %} aria-current="page"{% endif %}>Historial</a>{% endif %}</nav>
+{% block tab %}{% endblock %}{% endblock %}

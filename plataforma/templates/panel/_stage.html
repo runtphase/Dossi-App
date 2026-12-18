@@ -1,0 +1,1 @@
+<span class="pill {% if t.stage == 'activo' %}ok{% elif t.stage == 'pausado' %}bad{% elif t.stage == 'alta' or t.stage == 'pruebas' %}wait{% endif %}">{{ t.get_stage_display }}</span>

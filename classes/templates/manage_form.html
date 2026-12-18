@@ -1,0 +1,11 @@
+{% extends "base.html" %}{% block title %}{{ section.title }}{% endblock %}{% block body %}<div class="manage">
+<a class="back" href="{% url 'manage_list' section.key %}">← {{ section.title }}</a>
+<p class="kicker">Administración · {{ section.group }}</p><h1>{% if obj %}{{ obj }}{% else %}Añadir {{ section.singular }}{% endif %}</h1>
+<div class="split"><section class="card"><form class="stack" method="post">{% csrf_token %}{{ form.as_p }}{% if can_save %}<p><button>Guardar</button></p>{% else %}<p class="muted">Tu cuenta puede consultar estos datos, pero no cambiarlos.</p>{% endif %}</form></section>
+<div>{% if extra %}<section class="card"><h2>Inscritos</h2><p>{{ extra.booked }} de {{ obj.capacity }} plazas reservadas · <a href="{% url 'team' %}?dia={{ extra.day|date:'Y-m-d' }}&amp;clase={{ obj.pk }}">Ver lista y asistencia</a></p>
+{% if obj.cancelled %}<p><span class="pill bad">Cancelada por el estudio</span></p>{% endif %}{% if obj.series %}<p class="muted">Pertenece a la serie «{{ obj.series }}».</p>{% endif %}
+{% if extra.open_request %}<p class="notice warn">{{ extra.open_request.original_coach }} pidió suplente{% if extra.open_request.reason %}: {{ extra.open_request.reason }}{% endif %}. Al asignar otra cuenta de coach se cierra la solicitud.</p>{% endif %}
+<h3 class="spaced">Lista de espera</h3>{% for w in extra.waitlist %}<p>{{ forloop.counter }}. {{ w.user.get_full_name|default:w.user.username }} <small class="muted">desde el {{ w.created|date:"j M H:i" }}</small></p>{% empty %}<p class="muted">Nadie en espera.</p>{% endfor %}</section>{% endif %}
+{% if actions or can_delete %}<section class="card"><h2>Acciones</h2>{% for name, a in actions %}<form class="spaced-form" method="post" action="{% url 'manage_act' section.key obj.pk name %}">{% csrf_token %}{% if a.confirm %}<p class="muted">{{ a.confirm }}</p>{% endif %}<button class="secondary">{{ a.label }} {{ section.singular }}</button></form>{% endfor %}
+{% if can_delete %}<details class="inline"><summary>Eliminar</summary><form method="post" action="{% url 'manage_act' section.key obj.pk 'eliminar' %}">{% csrf_token %}<p class="muted">No se puede deshacer.</p><button class="small">Eliminar {{ section.singular }}</button></form></details>{% endif %}</section>{% endif %}</div></div>
+</div>{% endblock %}

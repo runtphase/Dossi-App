@@ -1,0 +1,4 @@
+{% extends "panel/tenant.html" %}{% block tab %}
+<section class="card narrow"><h2>{{ title }}</h2><p class="muted">{{ intro }}</p>
+<form class="stack" method="post">{% csrf_token %}{{ form.as_p }}{% if can_edit %}<p><button>Guardar</button></p>{% else %}<p class="muted">Tu rol es de consulta: puedes ver estos datos, pero no cambiarlos.</p>{% endif %}</form></section>
+{% endblock %}

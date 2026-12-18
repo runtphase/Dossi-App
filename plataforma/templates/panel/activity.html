@@ -1,0 +1,5 @@
+{% extends "panel/base.html" %}{% block title %}Actividad{% endblock %}{% block body %}
+<p class="kicker">Plataforma</p><h1>Actividad</h1>
+<p class="muted">Los últimos 200 cambios en todos los estudios y en el equipo.</p>
+<section class="card">{% include "panel/_entries.html" with show_tenant=True %}</section>
+{% endblock %}

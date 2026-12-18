@@ -1,0 +1,14 @@
+{% extends "panel/base.html" %}{% block body %}
+<p class="kicker">Plataforma</p><div class="title-line"><h1>Estudios</h1></div>
+<div class="stats"><div><b>{{ total }}</b><small>estudios</small></div><div><b>{{ active }}</b><small>activos</small></div><div><b>{{ onboarding }}</b><small>en alta o pruebas</small></div><div><b>{{ attention|length }}</b><small>piden atención</small></div></div>
+{% if attention %}<section class="notice warn"><strong>Piden atención</strong><ul class="entries">{% for t, items in attention %}<li><a href="{% url 'tenant' t.slug %}"><strong>{{ t.name }}</strong></a><small>{{ items|join:" · " }}</small></li>{% endfor %}</ul></section>{% endif %}
+<div class="toolbar"><form method="get" role="search">{% if stage %}<input type="hidden" name="etapa" value="{{ stage }}">{% endif %}<input type="search" name="q" value="{{ query }}" placeholder="Nombre, dominio o responsable" aria-label="Buscar estudio"><button class="secondary">Buscar</button></form>{% if can_add %}<a class="button" href="{% url 'tenant_new' %}">Nuevo estudio</a>{% endif %}</div>
+<nav class="chips" aria-label="Etapa"><a href="?"{% if not stage %} aria-current="true"{% endif %}>En operación</a>{% for key, label, count in stages %}<a href="?etapa={{ key }}"{% if stage == key %} aria-current="true"{% endif %}>{{ label }}<small>{{ count }}</small></a>{% endfor %}<a href="?etapa=todos"{% if stage == 'todos' %} aria-current="true"{% endif %}>Todos<small>{{ total }}</small></a></nav>
+{% if tenants %}<div class="table-wrap"><table class="report"><thead><tr><th>Estudio</th><th>Etapa</th><th class="hide-sm">Marca blanca</th><th>Portal</th><th class="hide-sm">Cobros</th><th class="hide-sm">Responsable</th></tr></thead><tbody>
+{% for t in tenants %}<tr><td><a class="name" href="{% url 'tenant' t.slug %}">{{ t.name }}</a><small>{{ t.custom_domain|default:t.service_url|default:"Sin dominio" }}</small></td>
+<td>{% include "panel/_stage.html" %}</td>
+<td class="hide-sm"><span class="swatch" style="background:{{ t.accent }}"></span> {{ t.public_name }}<small>{% if t.unpublished %}Cambios sin publicar{% elif t.brand_published %}Publicada el {{ t.brand_published|date:"j M" }}{% else %}Sin publicar{% endif %}</small></td>
+<td>{% include "panel/_health.html" %}</td><td class="hide-sm">{% include "panel/_payments.html" %}</td>
+<td class="hide-sm">{{ t.owner_name|default:"Sin asignar" }}{% if t.manager %}<small>Lo lleva {{ t.manager.get_full_name|default:t.manager.username }}</small>{% endif %}</td></tr>{% endfor %}
+</tbody></table></div>{% else %}<p class="empty">No hay estudios con ese filtro.</p>{% endif %}
+{% endblock %}

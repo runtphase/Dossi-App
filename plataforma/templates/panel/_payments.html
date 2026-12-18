@@ -1,0 +1,1 @@
+{% if t.payment_provider == 'ninguno' %}<span class="pill">Sin cobro en línea</span>{% else %}<span class="pill {% if t.payment_status == 'conectado' %}ok{% elif t.payment_status == 'fallos' %}bad{% else %}wait{% endif %}">{{ t.get_payment_provider_display }} · {{ t.get_payment_status_display }}</span>{% endif %}

@@ -1,0 +1,10 @@
+{% extends "panel/tenant.html" %}{% block tab %}
+<div class="split"><section class="card"><h2>Alta técnica</h2><p class="muted">Dónde corre el portal de este estudio. Cada estudio tiene su servicio, su volumen y su base de datos.</p>
+<form class="stack" method="post">{% csrf_token %}<input type="hidden" name="accion" value="guardar">{{ form.as_p }}{% if can_edit %}<p><button>Guardar</button></p>{% else %}<p class="muted">Tu rol es de consulta: puedes ver estos datos, pero no cambiarlos.</p>{% endif %}</form></section>
+<div><section class="card"><h2>Salud del portal</h2><p>{% include "panel/_health.html" with t=tenant %}</p>
+<p class="muted">{% if tenant.checked_at %}Última comprobación: {{ tenant.checked_at|date:"j M Y · H:i" }}. {{ tenant.check_detail }}{% else %}Todavía no se ha comprobado.{% endif %}</p>
+{% if can_edit %}<form method="post">{% csrf_token %}<input type="hidden" name="accion" value="comprobar"><button class="secondary"{% if not tenant.service_url %} disabled{% endif %}>Comprobar ahora</button></form>{% endif %}</section>
+<section class="card"><h2>Clave de enlace</h2><p class="muted">Con esta clave el portal acepta la marca que publica el panel. Va en la variable privada <code>PLATFORM_KEY</code> del servicio del estudio. Versión {{ tenant.key_version }}.</p>
+{% if key %}<code class="keybox">{{ key }}</code><p class="muted">Cópiala ahora: no se vuelve a mostrar hasta que la consultes de nuevo, y cada consulta queda en el historial.</p>{% endif %}
+{% if can_edit %}<div class="actions"><form method="post">{% csrf_token %}<input type="hidden" name="accion" value="revelar"><button class="secondary">Mostrar la clave</button></form><details class="inline"><summary>Rotar la clave</summary><form method="post">{% csrf_token %}<input type="hidden" name="accion" value="rotar"><p class="muted">La clave actual deja de servir. Hasta copiar la nueva al servicio no se podrá publicar la marca.</p><button class="small">Generar una clave nueva</button></form></details></div>{% else %}<p class="muted">Solo operaciones puede consultarla.</p>{% endif %}</section></div></div>
+{% endblock %}

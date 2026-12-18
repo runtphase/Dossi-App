@@ -1,6 +1,7 @@
 """Marca del estudio en correos y páginas: siempre desde el registro Studio."""
 
 from django import forms
+from studio.images import LOGO_MAX_BYTES, logo_type
 from .models import Studio
 
 
@@ -15,23 +16,6 @@ def body(text):
 def email_context():
     studio = Studio.current()
     return {"studio_name": studio.name, "studio_signature": studio.signature()}
-
-
-LOGO_MAX_BYTES = 300 * 1024
-LOGO_TYPES = (
-    (b"\x89PNG\r\n\x1a\n", "image/png"),
-    (b"\xff\xd8\xff", "image/jpeg"),
-)
-
-
-def logo_type(data):
-    """Tipo de imagen por sus primeros bytes: PNG, JPEG o WebP. Nunca SVG."""
-    for magic, kind in LOGO_TYPES:
-        if data.startswith(magic):
-            return kind
-    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
-        return "image/webp"
-    return None
 
 
 class StudioForm(forms.ModelForm):
