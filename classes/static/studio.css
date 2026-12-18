@@ -1157,3 +1157,39 @@ fieldset.group legend {
 .setup li.done { color: #6b6b66; }
 .setup progress { width: 100%; accent-color: var(--accent); }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+.home { margin-bottom: 2rem; }
+.home-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: 1rem; }
+.home-tiles .card { display: grid; gap: 0.2rem; text-decoration: none; color: inherit; margin: 0; }
+.home-tiles small { color: #6b6b66; }
+.home-tiles strong { font-size: 1.2rem; }
+.home-tiles span { color: #4a4b47; }
+.home-tiles .card.accent { background: var(--accent); color: var(--accent-text); }
+.home-tiles .card.accent small, .home-tiles .card.accent span { color: inherit; opacity: 0.85; }
+.home .notice { margin-top: 1rem; }
+@media (max-width: 40rem) {
+  .home-tiles { grid-template-columns: 1fr 1fr; gap: 0.6rem; }
+  .home-tiles .card { padding: 0.9rem; }
+  .home-tiles .card.accent { grid-column: 1 / -1; }
+  .home-tiles strong { font-size: 1.05rem; }
+  .home-tiles span { font-size: 0.9rem; }
+}
+
+.screens { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; }
+.screen { margin: 0; border: 1px solid #e4e4df; border-radius: 12px; background: #fafaf8; padding: 0.75rem; display: grid; gap: 0.5rem; align-content: start; }
+.screen.wide { grid-column: 1 / -1; }
+.screen figcaption { font-size: 0.75rem; color: #6b6b66; text-transform: uppercase; letter-spacing: 0.05em; }
+.mini-bar { display: flex; align-items: center; gap: 0.4rem; min-height: 28px; }
+.mini-bar img { max-height: 28px; max-width: 120px; }
+.mini-days { display: flex; gap: 0.3rem; font-size: 0.75rem; }
+.mini-days span { padding: 0.2rem 0.45rem; border-radius: 6px; background: #fff; border: 1px solid #e4e4df; }
+.mini-days .on { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
+.mini-row { display: flex; align-items: center; gap: 0.5rem; font-size: 0.85rem; }
+.mini-row span:first-of-type { flex: 1; display: grid; }
+.mini-row small { color: #6b6b66; }
+.mini-button { background: var(--accent); color: var(--accent-text); border-radius: 8px; padding: 0.3rem 0.6rem; font-size: 0.8rem; }
+.mini-tile { background: var(--accent); color: var(--accent-text); border-radius: 10px; padding: 0.6rem; display: grid; }
+.mini-tile small { color: inherit; opacity: 0.85; }
+.mini-bar span:empty { display: none; }
+.mini-code { font-size: 1.4rem; font-weight: 700; letter-spacing: 0.1em; text-align: center; font-variant-numeric: tabular-nums; }
+@media (max-width: 40rem) { .screens { grid-template-columns: 1fr; } }

@@ -58,6 +58,12 @@ El equipo de la plataforma administra la marca blanca de todos los estudios desd
 
 **Despliegue.** Un servicio más con la misma imagen y un volumen propio, con `DJANGO_SETTINGS_MODULE=plataforma.settings`, `SECRET_KEY`, `PLATFORM_MASTER_KEY` (al menos 40 caracteres) y `ADMIN_USERNAME`/`ADMIN_PASSWORD` para la primera cuenta. Sus pruebas se ejecutan con `DJANGO_SETTINGS_MODULE=plataforma.settings python manage.py test plataforma`. Pendiente: MFA en el acceso y el alta técnica automatizada.
 
+## Inicio del alumno y editor de marca
+
+Al entrar, el alumno ve arriba de la agenda su próxima clase o cita, con qué reserva (créditos o pase vigente), «Mostrar mi pase» cuando su clase está por empezar (o sus mensajes sin leer) y avisos: consentimiento pendiente, renovación por pagar o membresía en pausa. Recepción y quien no ha entrado ven la agenda como antes.
+
+«Marca y contacto» muestra en vivo cómo quedan la agenda, el inicio del alumno y el pie de los correos mientras se escribe, incluido el logotipo elegido antes de subirlo.
+
 ## Puesta en marcha del estudio
 
 En Administración, la titular ve «Pon en marcha tu estudio» con lo mínimo para abrir el portal: marca, contacto, primera clase, primer paquete (si tiene el módulo), equipo y primer alumno. Cada paso se marca solo con los datos reales y la tarjeta desaparece al completarlos. El portal envía este avance con el uso del plan, y el panel central lo muestra en el alta del estudio («Estudio puesto en marcha»).

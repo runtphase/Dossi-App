@@ -1355,6 +1355,14 @@ class StudioBrand(TestCase):
         self.assertEqual(message.subject, "Dossi Pilates · Prueba")
         self.assertIn("Av. Reforma 10\nWhatsApp +52 55 1234 5678 · Instagram @dossi.pilates", message.body)
 
+    def test_editor_previews_three_screens_with_the_saved_brand(self):
+        self.save_brand()
+        page = self.client.get("/equipo/marca/")
+        for text in ("Agenda", "Inicio del alumno", "Pie de los correos", 'id="marca"',
+                     "data-signature", "--accent:#7a3e9d"):
+            self.assertContains(page, text)
+        self.assertContains(page, "Av. Reforma 10")
+
     def test_invalid_values_are_rejected(self):
         response = self.save_brand(accent="rojo", whatsapp="abc", instagram="no válido")
         self.assertEqual(response.status_code, 200)
@@ -2352,3 +2360,52 @@ class StudioSetup(TestCase):
         response = self.client.get(path, headers={
             HEADER: sign("clave-de-enlace-de-prueba", "GET", path, b"")})
         self.assertEqual(response.json()["config"]["usage"]["setup"]["total"], 6)
+
+
+class MemberHome(TestCase):
+    """Arriba de la agenda el alumno ve su próxima clase, con qué reserva y avisos."""
+
+    def setUp(self):
+        users = get_user_model().objects
+        self.student = users.create_user("paula", first_name="Paula")
+        self.coach = users.create_user("ana")
+        self.lesson = Lesson.objects.create(
+            title="Reformer", coach="Ana", coach_account=self.coach, room="Sala 1",
+            capacity=4, starts=timezone.now() + timedelta(minutes=30),
+        )
+
+    def test_empty_home_invites_to_book(self):
+        self.client.force_login(self.student)
+        page = self.client.get("/")
+        self.assertContains(page, "Hola, Paula")
+        self.assertContains(page, "Sin reservas")
+        self.assertContains(page, "0 créditos")
+
+    def test_next_class_balance_and_pass_button(self):
+        ledger.move(self.student, 3, "ajuste", "Alta")
+        Booking.objects.create(lesson=self.lesson, user=self.student)
+        self.client.force_login(self.student)
+        page = self.client.get("/")
+        self.assertContains(page, "Reformer")
+        self.assertContains(page, "3 créditos")
+        self.assertContains(page, "Mostrar mi pase")
+
+    def test_pending_renewal_and_waiver_are_flagged(self):
+        policy = Policy.current()
+        policy.waiver_text = "Acepto los riesgos."
+        policy.save()
+        plan = CatalogPackage.objects.create(name="Mensual", unlimited=True, validity_days=30,
+                                             price=Decimal("900"), recurring=True)
+        sell_at_desk(self.student, plan, "efectivo")
+        cycles.run(timezone.now() + timedelta(days=28))
+        self.client.force_login(self.student)
+        page = self.client.get("/")
+        self.assertContains(page, "Ilimitado hasta")
+        self.assertContains(page, "renovación de Mensual está por pagar")
+        self.assertContains(page, "Firma el consentimiento")
+
+    def test_visitors_and_staff_do_not_get_the_home(self):
+        self.assertNotContains(self.client.get("/"), "Hola,")
+        staff = get_user_model().objects.create_user("rocio", is_staff=True)
+        self.client.force_login(staff)
+        self.assertNotContains(self.client.get("/"), "Tu próxima clase")
