@@ -545,6 +545,14 @@ def staff(view):
     return staff_member_required(login_url="/entrar/")(view)
 
 
+def setup_steps(studio):
+    from .setup import steps
+
+    items = steps(studio)
+    return None if all(item["done"] for item in items) else {
+        "items": items, "done": sum(item["done"] for item in items), "total": len(items)}
+
+
 @staff
 def hub(request):
     user = request.user
@@ -578,6 +586,7 @@ def hub(request):
     return render(request, "manage.html", {
         "groups": [(name, groups[name]) for name in order if name in groups],
         "plan": usage(studio) if user.is_superuser else None,
+        "setup": setup_steps(studio) if user.is_superuser else None,
     })
 
 

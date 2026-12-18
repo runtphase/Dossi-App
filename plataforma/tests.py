@@ -31,6 +31,17 @@ def member(username, role):
 
 @override_settings(PLATFORM_MASTER_KEY="clave-maestra-de-prueba", DEBUG=False)
 class Panel(TestCase):
+    def test_overview_shows_the_studio_setup_reported_by_the_portal(self):
+        self.tenant.usage = {"setup": {"done": 4, "total": 6,
+                                       "pending": ["Equipo", "Primer alumno"]}}
+        self.tenant.save()
+        page = self.client.get("/estudios/centro/")
+        self.assertContains(page, "4 de 6")
+        self.assertContains(page, "Falta: Equipo, Primer alumno")
+        self.assertIn(("Estudio puesto en marcha", False), self.tenant.checklist())
+        self.tenant.usage["setup"]["done"] = 6
+        self.assertIn(("Estudio puesto en marcha", True), self.tenant.checklist())
+
     def setUp(self):
         self.ops = member("olga", "Operaciones")
         self.support = member("saul", "Soporte")

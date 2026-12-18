@@ -58,6 +58,10 @@ El equipo de la plataforma administra la marca blanca de todos los estudios desd
 
 **Despliegue.** Un servicio más con la misma imagen y un volumen propio, con `DJANGO_SETTINGS_MODULE=plataforma.settings`, `SECRET_KEY`, `PLATFORM_MASTER_KEY` (al menos 40 caracteres) y `ADMIN_USERNAME`/`ADMIN_PASSWORD` para la primera cuenta. Sus pruebas se ejecutan con `DJANGO_SETTINGS_MODULE=plataforma.settings python manage.py test plataforma`. Pendiente: MFA en el acceso y el alta técnica automatizada.
 
+## Puesta en marcha del estudio
+
+En Administración, la titular ve «Pon en marcha tu estudio» con lo mínimo para abrir el portal: marca, contacto, primera clase, primer paquete (si tiene el módulo), equipo y primer alumno. Cada paso se marca solo con los datos reales y la tarjeta desaparece al completarlos. El portal envía este avance con el uso del plan, y el panel central lo muestra en el alta del estudio («Estudio puesto en marcha»).
+
 ## Membresías
 
 Un paquete marcado como «Membresía que se renueva» abre una membresía al venderse. No hay cargo automático: unos días antes del fin de ciclo (`Días antes del fin de ciclo…` en Reglas) se genera la venta pendiente del siguiente ciclo y se avisa al alumno; recepción registra el pago y el ciclo nuevo empieza donde acaba el actual. Sin pago, el acceso termina con el ciclo.
