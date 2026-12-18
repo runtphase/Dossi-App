@@ -196,3 +196,26 @@ def inbox(request):
     for item in received:
         item.sender_name = messaging.sender_name(item.message)
     return render(request, "inbox.html", {"received": received})
+
+
+class NoticePreferences(forms.ModelForm):
+    class Meta:
+        model = StudentProfile
+        fields = ["email_reminders", "email_notices", "accepts_news"]
+
+
+@login_required
+def notices(request):
+    """Centro de avisos: todo lo que el estudio le avisó, con o sin correo."""
+    profile, _ = StudentProfile.objects.get_or_create(user=request.user)
+    form = NoticePreferences(request.POST or None, instance=profile)
+    if request.method == "POST":
+        if form.is_valid():
+            form.save()
+            messages.success(request, "Preferencias guardadas.")
+        return redirect("notices")
+    items = list(request.user.notices.all()[:50])
+    unread = {item.pk for item in items if item.read_at is None}
+    if unread:
+        request.user.notices.filter(read_at__isnull=True).update(read_at=timezone.now())
+    return render(request, "notices.html", {"items": items, "unread": unread, "form": form})

@@ -111,6 +111,7 @@ urlpatterns = [
     path("cuenta/", account.account, name="account"),
     path("cuenta/membresia/", feature("paquetes")(membership_views.mine), name="my_membership"),
     path("cuenta/membresia/<int:pk>/", feature("paquetes")(membership_views.act), name="membership_act"),
+    path("cuenta/avisos/", account.notices, name="notices"),
     path("cuenta/pase/", feature("acceso")(arrivals.my_pass), name="my_pass"),
     path("cuenta/consentimiento/", account.waiver, name="waiver"),
     path("cuenta/calendario/", account.calendar, name="calendar"),

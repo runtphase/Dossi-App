@@ -190,7 +190,7 @@ Agrupadas por lo que desbloquean. El orden es una propuesta, no una decisión.
 | BE-04 | Membresías recurrentes: ciclo, renovación, pausa, baja, estado de pago | A-09, C-14 | Hecho el 18 de diciembre sin cobro automático: la renovación es una venta pendiente que recepción registra |
 | BE-05 | Módulos por estudio aplicados de verdad en el portal | D-05 | Hecho el 18 de diciembre |
 | BE-06 | Sedes dentro de un estudio | A-23, C-13 | Afecta salas, clases, reportes y permisos |
-| BE-07 | Notificaciones por más canales: push y mensajería | A-14, C-06 | Hoy solo correo |
+| BE-07 | Notificaciones por más canales: push y mensajería | A-14, C-06 | Parcial (18 de diciembre): cada aviso se guarda en el portal además del correo, con tipo y preferencias. Push y WhatsApp esperan DF-07 y proveedor |
 | BE-08 | Reglas de automatización configurables por el estudio | C-06, C-09 | |
 | BE-09 | Contenido: biblioteca de videos y artículos con acceso por plan | A-17, B-10 | El alojamiento de video es decisión aparte |
 | BE-10 | Entrenamiento: ejercicios, rutinas, asignación y progreso | A-18, B-09 | |
@@ -215,7 +215,7 @@ Agrupadas por lo que desbloquean. El orden es una propuesta, no una decisión.
 | FE-09 | Asistente de alta del estudio con vista previa de su app | Plataforma y estudio | BE-01 · Parcial: lista de puesta en marcha en Administración y en el panel |
 | FE-10 | Editor de marca con vista previa en vivo de varias pantallas | Estudio y plataforma | Hecho en el portal (agenda, inicio y pie de correos); el panel ya tenía vista previa en vivo |
 | FE-11 | Constructor de automatizaciones | Recepción | BE-08 |
-| FE-12 | Centro de notificaciones y preferencias | Alumno | BE-07 |
+| FE-12 | Centro de notificaciones y preferencias | Alumno | BE-07 · Hecho: «Avisos» para alumno, coach y recepción; recepción ve en la ficha qué se le avisó a cada alumno |
 | FE-13 | Experiencia instalable: icono, pantalla de inicio, sin conexión básica | Alumno | Decisión de app |
 
 ## Flujos de referencia
@@ -295,7 +295,7 @@ Pensada para llegar a una alfa canónica sin pagos ni dominios.
 4. **Hecho: BE-04 y FE-05.** Membresía recurrente sin cobro: ciclo, pausa y baja, con el pago registrado a mano.
 5. **BE-01 y FE-09.** Alta de un estudio sin intervención técnica. *Hecho lo que no depende de infraestructura: puesta en marcha guiada y su avance en el panel. Crear el servicio del portal desde el panel necesita un token de Railway y decidir BE-01; queda para cuando el dueño lo autorice.*
 6. **Hecho: FE-01 y FE-10; DV-01 se mantiene como hoy para la alfa.** Inicio del socio y editor de marca con vista previa.
-7. **BE-07 y FE-12.** Más canales de aviso.
+7. **Hecho en parte: BE-07 y FE-12.** Más canales de aviso: el canal del portal y sus preferencias están listos; push y WhatsApp quedan para cuando se decida DF-07 y haya proveedor.
 8. Después: sedes, contenido, entrenamiento, reseñas, agregadores, tienda.
 
 ## Fuentes
