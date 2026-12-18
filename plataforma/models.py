@@ -165,6 +165,16 @@ class Tenant(models.Model):
         return bool(self.max_members is not None
                     and usage.get("active_members", 0) > self.max_members)
 
+    @property
+    def setup(self):
+        """Avance de la puesta en marcha que reporta el portal con el uso."""
+        return (self.usage or {}).get("setup")
+
+    @property
+    def setup_done(self):
+        setup = self.setup
+        return bool(setup and setup.get("done") == setup.get("total"))
+
     def module_labels(self):
         names = dict(MODULES)
         return [names[key] for key in self.modules if key in names]
@@ -177,6 +187,7 @@ class Tenant(models.Model):
             ("Portal responde", self.healthy is True),
             ("Marca publicada", bool(self.brand_published) and not self.unpublished),
             ("Plan aplicado", bool(self.plan_applied) and not self.plan_pending),
+            ("Estudio puesto en marcha", self.setup_done),
             ("Cobros conectados", self.payment_status == "conectado"),
         ]
 

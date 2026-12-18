@@ -2,6 +2,7 @@
 <a class="back" href="{% url 'team' %}">← Recepción</a>
 <p class="kicker">Recepción</p><h1>Administración</h1>
 <p class="muted">Todo lo que se configura en el estudio. Solo ves las áreas a las que tu cuenta tiene acceso.</p>
+{% if setup %}<section class="card setup" aria-labelledby="setup-title"><h2 id="setup-title">Pon en marcha tu estudio · {{ setup.done }} de {{ setup.total }}</h2><progress max="{{ setup.total }}" value="{{ setup.done }}"></progress><ol>{% for s in setup.items %}<li class="{% if s.done %}done{% endif %}">{% if s.done %}<span><span aria-hidden="true">✓ </span><s>{{ s.title }}</s><span class="sr-only"> (listo)</span></span>{% else %}<a href="{{ s.url }}"><strong>{{ s.title }}</strong></a>{% endif %}<small>{{ s.hint }}</small></li>{% endfor %}</ol><p class="muted">Desaparece cuando todo está listo. El equipo de Dossi ve este avance.</p></section>{% endif %}
 {% if plan %}{% include "_plan_usage.html" %}{% endif %}
 {% for name, items in groups %}<h2>{{ name }}</h2><div class="manage-grid">{% for title, intro, url in items %}<a href="{{ url }}"><strong>{{ title }}</strong><small>{{ intro }}</small></a>{% endfor %}</div>{% empty %}<p class="empty">Tu cuenta no tiene áreas de administración asignadas.</p>{% endfor %}
 </div>{% endblock %}

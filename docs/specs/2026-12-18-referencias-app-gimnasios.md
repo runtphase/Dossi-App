@@ -158,7 +158,7 @@ Las vistas siguen la regla del proyecto: alumno o socio, coach, y CRM del estudi
 | D-01 | Directorio de estudios con etapa y salud | Proveedores marca blanca | Hecho |
 | D-02 | Marca por estudio con borrador, publicación y versiones | Proveedores marca blanca | Hecho |
 | D-03 | Roles internos y registro de actividad | — | Hecho |
-| D-04 | Alta de un estudio nuevo sin intervención técnica | Glofox («días, no meses») | Parcial (el alta se registra; el aprovisionamiento es manual) |
+| D-04 | Alta de un estudio nuevo sin intervención técnica | Glofox («días, no meses») | Parcial: el alta se registra y la titular sigue «Pon en marcha tu estudio», cuyo avance ve el panel (18 de diciembre). Crear el servicio del portal sigue siendo manual |
 | D-05 | Módulos activables por estudio y por plan | Todas | Hecho: el panel aplica el plan y el portal oculta lo no incluido en las tres vistas |
 | D-06 | Cobro de la suscripción al estudio, planes y límites | Todas | Espera conexión |
 | D-07 | Publicación en tiendas de apps a nombre del estudio | Trainerize, Virtuagym | Falta; ver decisiones |
@@ -212,7 +212,7 @@ Agrupadas por lo que desbloquean. El orden es una propuesta, no una decisión.
 | FE-06 | Biblioteca de contenido y reproductor | Alumno | BE-09 |
 | FE-07 | Rutina del día y registro de progreso | Alumno y coach | BE-10 |
 | FE-08 | Selector de sede | Alumno | BE-06 |
-| FE-09 | Asistente de alta del estudio con vista previa de su app | Plataforma y estudio | BE-01 |
+| FE-09 | Asistente de alta del estudio con vista previa de su app | Plataforma y estudio | BE-01 · Parcial: lista de puesta en marcha en Administración y en el panel |
 | FE-10 | Editor de marca con vista previa en vivo de varias pantallas | Estudio y plataforma | — |
 | FE-11 | Constructor de automatizaciones | Recepción | BE-08 |
 | FE-12 | Centro de notificaciones y preferencias | Alumno | BE-07 |
@@ -293,7 +293,7 @@ Pensada para llegar a una alfa canónica sin pagos ni dominios.
 2. **Hecho: BE-05, BE-15 y F-06.** El panel fija módulos, zona horaria, moneda y límites, y el portal los obedece, como en Fitune. Es lo que convierte a Dossi en genérica.
 3. **Hecho: BE-03, FE-02, FE-03, FE-04** (módulo «Check-in con código»); DU-04 adoptado solo con reserva. Check-in. Es la función que distingue un gimnasio de un estudio y la más repetida en las referencias.
 4. **Hecho: BE-04 y FE-05.** Membresía recurrente sin cobro: ciclo, pausa y baja, con el pago registrado a mano.
-5. **BE-01 y FE-09.** Alta de un estudio sin intervención técnica.
+5. **BE-01 y FE-09.** Alta de un estudio sin intervención técnica. *Hecho lo que no depende de infraestructura: puesta en marcha guiada y su avance en el panel. Crear el servicio del portal desde el panel necesita un token de Railway y decidir BE-01; queda para cuando el dueño lo autorice.*
 6. **FE-01, FE-10 y DV-01.** Inicio del socio y editor de marca con vista previa.
 7. **BE-07 y FE-12.** Más canales de aviso.
 8. Después: sedes, contenido, entrenamiento, reseñas, agregadores, tienda.

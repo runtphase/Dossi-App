@@ -2307,3 +2307,48 @@ class RecurringMemberships(TestCase):
                                              price=Decimal("700"))
         sell_at_desk(self.student, pack, "efectivo", actor=self.desk)
         self.assertEqual(Membership.objects.count(), 1)
+
+
+from .setup import progress as setup_progress, steps as setup_steps
+
+
+class StudioSetup(TestCase):
+    """La titular ve qué falta para abrir el portal y el panel lo recibe en el uso."""
+
+    def setUp(self):
+        self.boss = get_user_model().objects.create_superuser(
+            "jefa", "jefa@example.com", "una-clave-larga-123")
+
+    def test_new_studio_starts_with_everything_pending(self):
+        result = setup_progress()
+        self.assertEqual(result["done"], 0)
+        self.assertIn("Primera clase", result["pending"])
+        self.client.force_login(self.boss)
+        self.assertContains(self.client.get("/equipo/administracion/"), "Pon en marcha tu estudio")
+
+    def test_steps_turn_done_with_real_data_and_the_card_disappears(self):
+        studio = Studio.current()
+        studio.accent, studio.address, studio.email = "#2f5d50", "Calle 1", "hola@example.com"
+        studio.save()
+        users = get_user_model().objects
+        coach = users.create_user("ana")
+        Lesson.objects.create(title="Mat", coach="Ana", coach_account=coach, room="Sala 1",
+                              capacity=4, starts=timezone.now() + timedelta(days=1))
+        CatalogPackage.objects.create(name="8 clases", credits=8, price=Decimal("700"))
+        users.create_user("paula")
+        self.assertTrue(all(step["done"] for step in setup_steps()))
+        self.client.force_login(self.boss)
+        self.assertNotContains(self.client.get("/equipo/administracion/"), "Pon en marcha")
+
+    def test_without_packages_module_the_catalog_step_is_skipped(self):
+        studio = Studio.current()
+        studio.modules = ["citas"]
+        studio.save()
+        self.assertNotIn("catalogo", [step["key"] for step in setup_steps()])
+
+    @override_settings(PLATFORM_KEY="clave-de-enlace-de-prueba")
+    def test_panel_receives_the_progress(self):
+        path = "/plataforma/configuracion/"
+        response = self.client.get(path, headers={
+            HEADER: sign("clave-de-enlace-de-prueba", "GET", path, b"")})
+        self.assertEqual(response.json()["config"]["usage"]["setup"]["total"], 6)

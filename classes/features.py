@@ -72,12 +72,15 @@ def staff_accounts():
 
 
 def usage(studio=None):
+    from .setup import progress
+
     studio = studio or Studio.current()
     return {
         "active_members": active_members(),
         "max_members": studio.max_members,
         "staff": staff_accounts(),
         "max_staff": studio.max_staff,
+        "setup": progress(studio),
     }
 
 
