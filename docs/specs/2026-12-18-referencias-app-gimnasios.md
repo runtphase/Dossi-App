@@ -17,11 +17,12 @@ Este documento registra, a nivel de funciones, qué hacen los productos de refer
 | Fitpass (México) | Membresía mensual para reservar clases en una red de estudios. Hoy se opera dentro del ecosistema de TotalPass. | Media-baja: ficha de tienda, nota de prensa de 2019 y material de terceros. |
 | TotalPass | Beneficio corporativo: la empresa contrata, el colaborador elige un plan y entra a una red de gimnasios. | Media: sitio oficial y guías para colaboradores. Poco sobre el portal del gimnasio. |
 | Wellhub (antes Gympass) | Mismo modelo que TotalPass. Es el que mejor documenta el lado del gimnasio. | Alta para check-in, validación, pagos e integraciones: academia y centro de ayuda de partners. |
-| Glofox, Virtuagym, Trainerize, Zenoti, Gymdesk | Software de gestión con app de marca propia por suscripción. Es el modelo más cercano a Dossi. | Media: casi todo es material comercial de los propios proveedores. |
+| Fitune | Software de gestión para estudios y gimnasios con sitio web y app de socios con la marca del estudio, incluidos en todos los planes. Es el modelo que se toma como referencia. | Media: blog y ficha de funciones de Fitune y reseñas de terceros; precios contradictorios entre fuentes. |
+| Glofox, Virtuagym, Trainerize, Zenoti, Gymdesk | Software de gestión con app de marca propia por suscripción. Mismo modelo que Fitune. | Media: casi todo es material comercial de los propios proveedores. |
 
 Solo se usaron páginas públicas. No se abrió ninguna cuenta ni se inspeccionó tráfico de las apps, así que los flujos internos (pantallas exactas, reglas de pago por visita de Fitpass y TotalPass) quedan como inferencia razonable, no como hecho.
 
-**Pendiente de identificar:** el enlace del servicio de suscripción que se tomó como modelo no estaba en el contexto de esta sesión. Cuando se tenga, se contrasta con la sección «Constructor de apps marca blanca» y se corrige lo que difiera.
+**Modelo de referencia principal:** [Fitune](https://www.fitune.io/es/precios-planes). Su sitio no se pudo abrir desde el entorno de trabajo (la red no lo permite), así que lo registrado sale de su blog, de su ficha de funciones en inglés y de reseñas de terceros. Ver la sección «Fitune, el modelo a seguir».
 
 ## Dos modelos distintos
 
@@ -30,7 +31,51 @@ Las referencias mezclan dos negocios. Conviene no confundirlos al priorizar.
 1. **Agregador (Fitpass, TotalPass, Wellhub).** Una sola app y una sola marca, la del agregador. El usuario paga un plan y entra a muchos gimnasios. El gimnasio es proveedor: valida visitas y cobra por cada una. Hay un tercer actor, la empresa que paga el beneficio.
 2. **Marca blanca (Glofox, Virtuagym, Trainerize).** Cada gimnasio tiene su propia app con su marca. El proveedor cobra una suscripción al gimnasio. El socio solo ve a su gimnasio.
 
-Dossi es el modelo 2. Del modelo 1 interesan dos cosas: las funciones de experiencia del socio que ya son estándar (búsqueda, check-in, reseñas) y la capacidad de que un estudio de Dossi reciba visitas de agregadores sin doble captura.
+Dossi es el modelo 2, igual que Fitune. Fitune además se integra con Wellhub y TotalPass, y su blog compara opciones para México: un estudio que usa Fitune recibe a los socios de los agregadores sin capturarlos dos veces. Del modelo 1 interesan dos cosas: las funciones de experiencia del socio que ya son estándar (búsqueda, check-in, reseñas) y la capacidad de que un estudio de Dossi reciba visitas de agregadores sin doble captura.
+
+## Fitune, el modelo a seguir
+
+### Qué ofrece
+
+- **Sitio web y app de socios con la marca del estudio**, incluidos en todos los planes, también en el gratuito. Un artículo anterior de su blog mencionaba un cargo de 99 USD por la app; su página principal dice hoy que es gratuita.
+- **Reservas:** clases y citas con aforo, ventana de reserva, política de cancelación, sedes, precio y enlace de transmisión en vivo por clase. Recepción inscribe a mano en cualquier clase o evento.
+- **Formatos:** clases presenciales y en línea, eventos, cursos y video bajo demanda.
+- **Cobros:** membresías, paquetes de clases, renovaciones y cobro recurrente automático con reintentos de pagos fallidos.
+- **Equipo:** permisos por rol; nómina del personal en el plan más alto.
+- **Entrada:** kiosco de autoservicio para el check-in y elección de lugar en la clase, ambos en el plan más alto.
+- **Marketing:** constructor de sitio y páginas de aterrizaje, herramientas de marketing e integración con Mailchimp.
+- **Integraciones:** Wellhub y TotalPass, Reserve with Google, Stripe, Zoom, Google Calendar y Facebook.
+- **Marca de Fitune:** se retira del sitio y la app del estudio solo en el plan más alto.
+
+### Planes
+
+Las fuentes no coinciden en importes ni moneda. La versión más completa (blog de Shopify):
+
+| Plan | Precio | Límite principal | Qué añade |
+| --- | --- | --- | --- |
+| Free Forever | 0 €/mes | 20 clientes activos | Sitio y app con marca incluidos |
+| Pro | 59 €/mes | 50 clientes activos | — |
+| Plus | 119 €/mes | 100 clientes activos y 2 personas más del equipo | — |
+| Ultra | 219 €/mes | 5 personas más del equipo | Automatizaciones, nómina, reportes avanzados, elección de lugar, kiosco, sin marca de Fitune |
+
+Otras fuentes dan rangos de 0 a 199 y de 0 a 249 USD al mes. Facturación mensual salvo plan anual.
+
+### Qué toma Dossi de Fitune
+
+1. **El negocio se cobra por clientes activos y por tamaño del equipo**, no por estudio. Afecta D-05 y D-06: los módulos se activan por plan y el plan tiene límites medibles.
+2. **La app con marca no se cobra aparte.** Es la puerta de entrada, también en el plan gratuito. Afecta DA-03: la web instalable lo hace barato; una app nativa por estudio no.
+3. **Las funciones avanzadas suben de plan**: kiosco, elección de lugar, nómina, reportes avanzados y quitar la marca del proveedor. Dossi ya tiene elección de lugar, nómina y reportes; falta decidir en qué plan van (DV-04 para la marca).
+4. **Integración con agregadores** desde el inicio en el mercado mexicano. Sube la prioridad de BE-12.
+5. **Lo que Fitune tiene y Dossi no:** sitio web del estudio (F-01), cobro recurrente (A-09, espera conexión), kiosco de entrada (A-10), video y cursos (A-17, F-02), enlace en vivo por clase (F-03), Reserve with Google (F-04), Mailchimp (F-05) y sedes (A-23).
+
+| ID | Función nueva por Fitune | Vista | Estado en Dossi |
+| --- | --- | --- | --- |
+| F-01 | Sitio web público del estudio con constructor de páginas | CRM y plataforma | Parcial (portal con agenda pública y widget; sin páginas editables) |
+| F-02 | Cursos y eventos además de clases | Alumno, coach y CRM | Falta |
+| F-03 | Enlace de transmisión en vivo por clase | Alumno y coach | Hecho (campo «Enlace de la sesión en línea» en la clase) |
+| F-04 | Aparecer en Reserve with Google | CRM | Espera conexión |
+| F-05 | Sincronizar contactos con una herramienta de correo masivo | CRM | Falta |
+| F-06 | Límites por plan (clientes activos, personas del equipo) aplicados en el portal | Plataforma | Falta; va con D-05 y D-06 |
 
 ## Inventario de funciones
 
@@ -245,7 +290,7 @@ Ninguna está tomada. Cada una indica qué bloquea y una recomendación inicial 
 Pensada para llegar a una alfa canónica sin pagos ni dominios.
 
 1. **DA-01 y DA-03.** Sin ellas no se puede estimar nada de lo demás.
-2. **BE-05 y BE-15.** El panel ya guarda módulos, zona horaria y moneda; falta que el portal los obedezca. Es lo que convierte a Dossi en genérica.
+2. **BE-05, BE-15 y F-06.** El panel ya guarda módulos, zona horaria y moneda; falta que el portal los obedezca y que cada plan tenga sus límites, como en Fitune. Es lo que convierte a Dossi en genérica.
 3. **DU-04, BE-03, FE-02, FE-03, FE-04.** Check-in. Es la función que distingue un gimnasio de un estudio y la más repetida en las referencias.
 4. **BE-04 y FE-05.** Membresía recurrente sin cobro: ciclo, pausa y baja, con el pago registrado a mano.
 5. **BE-01 y FE-09.** Alta de un estudio sin intervención técnica.
@@ -258,4 +303,5 @@ Pensada para llegar a una alfa canónica sin pagos ni dominios.
 - Fitpass: [ficha en App Store](https://apps.apple.com/MX/app/id1125584170) · [Forbes México, 2019](https://forbes.com.mx/?p=538926)
 - TotalPass: [sitio en México](https://www.totalpass.com/mx/) · [planes](https://totalpass.com/mx/planes/) · [colaboradores](https://totalpass.com/mx/colaboradores/) · [empresas](https://totalpass.com/mx/para-empresas/) · [check-in por geolocalización, Brasil](https://totalpass.com/br/blog/sala-de-imprensa/check-in-por-geolocalizacao-aprenda-a-validar-na-academia) · [guía para colaboradores publicada por un tercero](https://wiki.zebrands.mx/files/2.TOTAL%20PASS.pdf)
 - Wellhub: [partners](https://wellhub.com/es-mx/partners/) · [proceso de check-in](https://wellhub.com/es-cl/partner-academy/proceso-check-in/) · [cómo se calculan los pagos](https://wellhub.com/es-cl/partner-academy/como-calculan-sus-pagos/) · [check-ins retroactivos](https://support.gympass.com/hc/es-419/articles/17136654747411--C%C3%B3mo-funcionan-los-check-ins-retroactivos-para-gimnasios-y-estudios-asociados) · [tipos de integración](https://digital.gympass.com/partnerbase/uk/types-of-integration) · [integración con bsport](https://intercom.help/bsport-helpcenter/en/articles/9943521-wellhub-integration) · [check-ins adicionales](https://wellhub.com/es-mx/recursos/extra-check-in/)
+- Fitune: [precios y planes](https://www.fitune.io/es/precios-planes) (no se pudo abrir desde el entorno) · [página principal](https://www.fitune.io/welcome) · [reservas](https://www.fitune.io/features/booking-management) · [Fitune frente a Fityso](https://www.fitune.io/es/post/fitune-vs-fityso-cual-es-mejor-para-tu-estudio) · [Shopify, software de reservas para gimnasios](https://www.shopify.com/es/blog/software-de-reservas-para-gimnasios) · [reseña de iTechGuides](https://www.itechguides.com/products/fitune/) · [G2, precios](https://www.g2.com/products/fitune/pricing)
 - Marca blanca: [Glofox, app de marca](https://www.glofox.com/features/custom-branded-app/) · [Glofox, funciones](https://www.glofox.com/features/) · [Virtuagym, precios](https://business.virtuagym.com/our-prices) · [Trainerize, planes](https://trainerize.com/pricing) · [WellnessLiving, app marca blanca](https://www.wellnessliving.com/blog/?p=32930) · [Gymdesk, comparación](https://gymdesk.com/es/blog/best-gym-management-software) · [Zenoti](https://www.zenoti.com/es/fitness-center-membership-software)
