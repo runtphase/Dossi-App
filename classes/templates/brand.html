@@ -2,6 +2,50 @@
 <a class="back" href="{% url 'team' %}">← Recepción</a>
 <p class="kicker">Recepción</p><h1>Marca y contacto</h1>
 <p class="muted">El nombre, el color, el logotipo y los datos de contacto aparecen en el portal de alumnos y coaches, en la agenda que publicas en tu sitio y al pie de todos los correos.</p>
-<div class="split"><section>{% if can_edit %}<form class="card stack" method="post" enctype="multipart/form-data">{% csrf_token %}{{ form.as_p }}<button>Guardar</button></form>{% else %}<p class="muted">Puedes consultar estos datos, pero no cambiarlos.</p>{% endif %}</section>
-<section class="card"><h2>Así se ve</h2><div class="brand-preview">{% if studio.logo_type %}<img class="logo" src="{% url 'studio_logo' %}?v={{ studio.logo_version }}" alt="{{ studio.name }}">{% else %}<strong>{{ studio.name }}</strong>{% endif %}<span class="button">Reservar</span><span><span class="swatch" style="background:{{ studio.accent }}"></span> {{ studio.accent }}</span></div>
-<h3 class="spaced">Pie de los correos</h3><pre class="signature">{{ studio.signature }}</pre></section></div>{% endblock %}
+<div class="split"><section>{% if can_edit %}<form class="card stack" method="post" enctype="multipart/form-data" id="marca">{% csrf_token %}{{ form.as_p }}<button>Guardar</button></form>{% else %}<p class="muted">Puedes consultar estos datos, pero no cambiarlos.</p>{% endif %}</section>
+<section class="card" id="vista" style="--accent:{{ studio.accent }};--accent-text:{{ studio.accent_text }}"><h2>Así se ve</h2>{% if can_edit %}<p class="muted">Cambia mientras escribes; se aplica al guardar.</p>{% endif %}
+<div class="screens">
+<figure class="screen"><figcaption>Agenda</figcaption><div class="mini-bar"><span data-logo>{% if studio.logo_type %}<img src="{% url 'studio_logo' %}?v={{ studio.logo_version }}" alt="">{% endif %}</span><strong data-name{% if studio.logo_type %} hidden{% endif %}>{{ studio.name }}</strong></div>
+<div class="mini-days"><span class="on">vie 18</span><span>sáb 19</span><span>dom 20</span></div><div class="mini-row"><b>09:00</b><span>Reformer<small>4 plazas</small></span><span class="mini-button">Reservar</span></div></figure>
+<figure class="screen"><figcaption>Inicio del alumno</figcaption><div class="mini-tile"><small>Ya casi empieza</small><strong>Mostrar mi pase</strong></div><div class="mini-code">598 545</div></figure>
+<figure class="screen wide"><figcaption>Pie de los correos</figcaption><pre class="signature" data-signature>{{ studio.signature }}</pre></figure>
+</div></section></div>
+<script>
+(function () {
+  var form = document.getElementById("marca"), view = document.getElementById("vista");
+  if (!form || !view) return;
+  var f = form.elements;
+  function text(el) { return el ? el.value.trim() : ""; }
+  function contrast(hex) {
+    var c = [1, 3, 5].map(function (i) { var v = parseInt(hex.substr(i, 2), 16) / 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); });
+    var l = 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+    return 1.05 / (l + 0.05) >= (l + 0.05) / 0.05 ? "#ffffff" : "#1b1c1a";
+  }
+  function update() {
+    var accent = text(f.accent);
+    if (/^#[0-9a-fA-F]{6}$/.test(accent)) {
+      view.style.setProperty("--accent", accent);
+      view.style.setProperty("--accent-text", contrast(accent));
+    }
+    view.querySelector("[data-name]").textContent = text(f.name);
+    var contact = [
+      text(f.whatsapp) && "WhatsApp " + text(f.whatsapp),
+      text(f.instagram) && "Instagram @" + text(f.instagram).replace(/^@/, ""),
+      text(f.email), text(f.phone)
+    ].filter(Boolean);
+    view.querySelector("[data-signature]").textContent =
+      [text(f.name), text(f.address), contact.join(" · ")].filter(Boolean).join("\n");
+  }
+  form.addEventListener("input", update);
+  if (f.logo_file) f.logo_file.addEventListener("change", function () {
+    var file = this.files[0], slot = view.querySelector("[data-logo]"), name = view.querySelector("[data-name]");
+    if (!file || !/^image\//.test(file.type)) return;
+    var img = document.createElement("img"); img.alt = ""; img.src = URL.createObjectURL(file);
+    slot.replaceChildren(img); name.hidden = true;
+  });
+  if (f.remove_logo) f.remove_logo.addEventListener("change", function () {
+    var slot = view.querySelector("[data-logo]");
+    slot.hidden = this.checked; view.querySelector("[data-name]").hidden = !this.checked && !!slot.querySelector("img");
+  });
+})();
+</script>{% endblock %}

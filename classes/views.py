@@ -125,7 +125,10 @@ def schedule_context(request):
 
 
 def agenda(request):
-    return render(request, "agenda.html", schedule_context(request))
+    from .home import member_home
+
+    return render(request, "agenda.html", {
+        **schedule_context(request), "home": member_home(request.user)})
 
 
 @xframe_options_exempt

@@ -204,7 +204,7 @@ Agrupadas por lo que desbloquean. El orden es una propuesta, no una decisión.
 
 | ID | Superficie | Vista | Depende de |
 | --- | --- | --- | --- |
-| FE-01 | Inicio del socio: próxima clase, saldo, avisos | Alumno | — |
+| FE-01 | Inicio del socio: próxima clase, saldo, avisos | Alumno | Hecho el 18 de diciembre, arriba de la agenda |
 | FE-02 | Pase de entrada con código y estado | Alumno | BE-03 · Hecho |
 | FE-03 | Lector o validación de entrada | Coach y recepción | BE-03 · Hecho (captura manual; lector QR pendiente) |
 | FE-04 | Tablero de llegadas en vivo | Recepción | BE-03 · Hecho (se actualiza cada minuto) |
@@ -213,7 +213,7 @@ Agrupadas por lo que desbloquean. El orden es una propuesta, no una decisión.
 | FE-07 | Rutina del día y registro de progreso | Alumno y coach | BE-10 |
 | FE-08 | Selector de sede | Alumno | BE-06 |
 | FE-09 | Asistente de alta del estudio con vista previa de su app | Plataforma y estudio | BE-01 · Parcial: lista de puesta en marcha en Administración y en el panel |
-| FE-10 | Editor de marca con vista previa en vivo de varias pantallas | Estudio y plataforma | — |
+| FE-10 | Editor de marca con vista previa en vivo de varias pantallas | Estudio y plataforma | Hecho en el portal (agenda, inicio y pie de correos); el panel ya tenía vista previa en vivo |
 | FE-11 | Constructor de automatizaciones | Recepción | BE-08 |
 | FE-12 | Centro de notificaciones y preferencias | Alumno | BE-07 |
 | FE-13 | Experiencia instalable: icono, pantalla de inicio, sin conexión básica | Alumno | Decisión de app |
@@ -262,7 +262,7 @@ Ninguna está tomada. Cada una indica qué bloquea y una recomendación inicial 
 
 | ID | Decisión | Qué hay que definir |
 | --- | --- | --- |
-| DV-01 | Qué puede cambiar un estudio | Hoy: nombre, color de acento, logotipo y contacto. Falta decidir si también tipografía, forma de botones, modo oscuro, imagen de portada e icono de la app |
+| DV-01 | Qué puede cambiar un estudio | Hoy: nombre, color de acento, logotipo y contacto. Falta decidir si también tipografía, forma de botones, modo oscuro, imagen de portada e icono de la app. *Para la alfa se mantiene lo de hoy (18 de diciembre)* |
 | DV-02 | Garantía de contraste | Si el color del estudio no da contraste suficiente, se ajusta solo, se avisa o se rechaza |
 | DV-03 | Modo oscuro | Si existe, si lo decide el estudio o el dispositivo |
 | DV-04 | Identidad de Dossi | Si la app muestra «hecho con Dossi» y dónde; cómo se ve el panel central frente a los portales |
@@ -294,7 +294,7 @@ Pensada para llegar a una alfa canónica sin pagos ni dominios.
 3. **Hecho: BE-03, FE-02, FE-03, FE-04** (módulo «Check-in con código»); DU-04 adoptado solo con reserva. Check-in. Es la función que distingue un gimnasio de un estudio y la más repetida en las referencias.
 4. **Hecho: BE-04 y FE-05.** Membresía recurrente sin cobro: ciclo, pausa y baja, con el pago registrado a mano.
 5. **BE-01 y FE-09.** Alta de un estudio sin intervención técnica. *Hecho lo que no depende de infraestructura: puesta en marcha guiada y su avance en el panel. Crear el servicio del portal desde el panel necesita un token de Railway y decidir BE-01; queda para cuando el dueño lo autorice.*
-6. **FE-01, FE-10 y DV-01.** Inicio del socio y editor de marca con vista previa.
+6. **Hecho: FE-01 y FE-10; DV-01 se mantiene como hoy para la alfa.** Inicio del socio y editor de marca con vista previa.
 7. **BE-07 y FE-12.** Más canales de aviso.
 8. Después: sedes, contenido, entrenamiento, reseñas, agregadores, tienda.
 
