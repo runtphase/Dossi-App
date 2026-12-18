@@ -1,6 +1,7 @@
 """Administración del estudio en /equipo/administracion/: clases, series, reglas,
 catálogo, coaches y cuentas del equipo, con los mismos permisos por modelo."""
 
+from contextlib import nullcontext
 from dataclasses import dataclass, field
 from datetime import timedelta
 from django import forms
@@ -639,10 +640,12 @@ def edit(request, key, pk=None):
     if request.method == "POST":
         if not can_save:
             raise PermissionDenied
-        if form.is_valid():
-            saved = section.save(request, form, obj is None) if section.save else form.save()
-            messages.success(request, f"Guardamos {section.singular}: {saved}.")
-            return redirect("manage_list", key)
+        # No admitir reservas entre la validación del nuevo cupo y su escritura.
+        with transaction.atomic() if section.model is Lesson else nullcontext():
+            if form.is_valid():
+                saved = section.save(request, form, obj is None) if section.save else form.save()
+                messages.success(request, f"Guardamos {section.singular}: {saved}.")
+                return redirect("manage_list", key)
     elif not can_save:
         for item in form.fields.values():
             item.disabled = True

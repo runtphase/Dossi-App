@@ -33,7 +33,6 @@ def staff_name(user):
     return user.get_full_name() or user.get_username()
 
 
-@transaction.atomic
 def check_pause(user, lesson):
     from .memberships import paused_at
 
@@ -43,10 +42,14 @@ def check_pause(user, lesson):
         )
 
 
+@transaction.atomic
 def book_lesson(user, lesson, actor, by_staff=False):
     """Inscribe al alumno y descuenta 1 crédito. Recepción puede inscribir fuera de
     la ventana de reserva y aunque el alumno esté bloqueado, pero nunca por encima
     del cupo, sin saldo o en una clase que ya empezó."""
+    # SQLite IMMEDIATE serializa los escritores desde el inicio de la transacción.
+    # Recepción puede haber leído la clase antes de que cambiara el aforo.
+    lesson.refresh_from_db()
     policy = Policy.current()
     if lesson.cancelled or lesson.starts <= timezone.now():
         raise BookingError("La clase ya no admite reservas.")
@@ -92,6 +95,7 @@ def book_lesson(user, lesson, actor, by_staff=False):
 def cancel_booking(booking, actor, refund=None, reason=""):
     """Cancela una reserva. Sin `refund` se aplica la política del estudio; recepción
     puede decidir devolver o no. Devuelve True si se reembolsó."""
+    booking.refresh_from_db()
     lesson = booking.lesson
     if not booking.active:
         return False
@@ -136,6 +140,8 @@ def reschedule(booking, lesson, actor, by_staff=False):
     pase de la original y cobra la nueva con las mismas reglas que una reserva. Si
     algo falla no cambia nada: el alumno conserva su reserva original."""
     policy = Policy.current()
+    booking.refresh_from_db()
+    lesson.refresh_from_db()
     user, origin = booking.user, booking.lesson
     if not booking.active:
         raise BookingError("Esta reserva ya no está activa.")

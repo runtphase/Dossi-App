@@ -103,10 +103,12 @@ def conflicts(starts, minutes, room, coach_account, exclude=None):
     return found
 
 
+@transaction.atomic
 def promote_waitlist(lesson):
     """Inscribe a los primeros en espera con saldo o pase mientras haya plazas."""
     from .packages import charge_lesson, payment_label
 
+    lesson.refresh_from_db()
     if lesson.cancelled or lesson.starts <= timezone.now():
         return []
     promoted = []
