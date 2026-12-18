@@ -36,6 +36,10 @@ Funciones que el mercado considera imprescindibles en 2026 para estudios de pila
 11. [x] **Mensajes.** Recepción escribe a los inscritos de una clase o a una etiqueta. Queda registro del envío. *Recepción: `/equipo/mensajes/` con historial, detalle por destinatario (enviado, sin correo, no acepta novedades, leído) y accesos desde la clase y desde Alumnos filtrado por etiqueta; la ficha muestra los mensajes recibidos. Coach: escribe a los inscritos de sus clases desde hoy en adelante (o de ayer) y ve los mensajes enviados a esa clase. Alumno: «Mensajes» en el portal con aviso de no leídos y correo con respuesta al correo del estudio; puede desactivar las novedades (mensajes por etiqueta) en Mi cuenta; los avisos de sus clases llegan siempre.*
 12. [x] **Elección de reformer.** Mapa de equipos por sala. El alumno elige su máquina y el coach ve quién está en cada una. *Alumno: en el detalle de la clase reservada toca un equipo libre (o lo quita) hasta que empieza; ve los demás como «Ocupado», sin nombres, y en Mis reservas ve su equipo o el aviso para elegirlo. Coach: mapa con el nombre en cada equipo y quién no tiene equipo. Recepción: el mismo mapa en la agenda y un selector por alumno (también durante la clase, con aviso por correo); `/equipo/equipos/` crea la cuadrícula de una sala y la administración mueve, renombra o pone en reparación cada equipo. Salas sin mapa funcionan igual que antes. Un equipo no puede tener dos alumnos activos en la misma clase (restricción en la base).*
 
+## Siguiente etapa: app genérica de gimnasios
+
+El inventario de funciones de referencia (Fitpass, TotalPass, Wellhub y proveedores de app marca blanca), lo que falta en backend y frontend, y las decisiones abiertas están en [Referencias de mercado para la app de gimnasios marca blanca](2026-12-18-referencias-app-gimnasios.md). Nada de ese documento está en este backlog hasta que se decida su orden.
+
 ## Reglas de cada entrega
 
 - Pruebas nuevas para el flujo principal y los permisos de cada vista. `python manage.py test` y `makemigrations --check` en verde antes de publicar.
