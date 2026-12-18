@@ -226,6 +226,17 @@ def seed():
                      if key in ("agenda", "alumnos", "ventas", "interesados")]
             helper.user_permissions.set(Permission.objects.filter(
                 content_type__app_label="classes", codename__in=names))
+        # La mensualidad ilimitada es una membresía; la de Leo ya tiene la renovación por cobrar.
+        from classes.memberships import run as renew, track
+        from classes.models import Membership
+
+        if not Membership.objects.exists():
+            Package.objects.filter(name="Mensual ilimitado").update(recurring=True)
+            sale = leo.purchases.filter(status="pagada").first()
+            if sale:
+                sale.refresh_from_db()
+                track(sale)
+                renew(sale.expires - timedelta(days=2))
         # Una clase que empieza pronto, para ver el pase y las llegadas.
         from classes.checkin import arriving, check_in
 

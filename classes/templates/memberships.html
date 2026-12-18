@@ -1,0 +1,7 @@
+{% extends "base.html" %}{% block title %}Membresías{% endblock %}{% block body %}
+<a class="back" href="{% url 'team' %}">← Recepción</a>
+<p class="kicker">Recepción · {{ active_count }} activa{{ active_count|pluralize }}</p><h1>Membresías</h1>
+<section><h2>Renovaciones por cobrar</h2>{% for m in to_collect %}<article class="card"><p><a href="{% url 'student' m.user.pk %}#membresias"><strong>{{ m.user.get_full_name|default:m.user.username }}</strong></a> · {% if m.cycle_end < now %}<span class="tag warn">Vencida el {{ m.cycle_end|date:"j M" }}</span>{% else %}termina el {{ m.cycle_end|date:"j M" }}{% endif %}</p>{% include "_membership.html" with staff=True back="lista" %}</article>{% empty %}<p class="empty">No hay renovaciones pendientes.</p>{% endfor %}</section>
+<div class="split"><section><h2>En pausa</h2>{% for m in paused %}<div class="row"><a href="{% url 'student' m.user.pk %}#membresias">{{ m.user.get_full_name|default:m.user.username }}</a><small>{{ m.package.name }} · {{ m.label }}</small></div>{% empty %}<p class="empty">Ninguna en pausa.</p>{% endfor %}</section>
+<section><h2>Bajas al final del ciclo</h2>{% for m in ending %}<div class="row"><a href="{% url 'student' m.user.pk %}#membresias">{{ m.user.get_full_name|default:m.user.username }}</a><small>{{ m.package.name }} · termina el {{ m.cycle_end|date:"j M" }}</small></div>{% empty %}<p class="empty">Ninguna baja programada.</p>{% endfor %}</section></div>
+{% endblock %}

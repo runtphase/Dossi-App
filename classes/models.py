@@ -176,6 +176,14 @@ class Policy(models.Model):
         "Días antes del vencimiento de un paquete para avisar al alumno (0 lo desactiva)",
         default=7,
     )
+    renewal_notice_days = models.PositiveIntegerField(
+        "Días antes del fin de ciclo para generar el cobro de la renovación de una membresía",
+        default=5,
+    )
+    pause_max_days = models.PositiveIntegerField(
+        "Días que el alumno puede pausar su membresía por su cuenta (0: solo recepción)",
+        default=30,
+    )
 
     class Meta:
         verbose_name = verbose_name_plural = "reglas de reserva"
@@ -565,6 +573,12 @@ class Package(models.Model):
         "Vigencia en días", default=30, help_text="0 significa que no vence."
     )
     active = models.BooleanField("A la venta", default=True)
+    recurring = models.BooleanField(
+        "Membresía que se renueva",
+        default=False,
+        help_text="Al terminar la vigencia se genera el cobro del siguiente ciclo para "
+        "registrarlo en recepción. El alumno puede pausarla o darse de baja.",
+    )
     position = models.PositiveIntegerField("Orden", default=0)
 
     class Meta:
@@ -577,6 +591,8 @@ class Package(models.Model):
     def clean(self):
         if self.unlimited and not self.validity_days:
             raise ValidationError({"validity_days": "Un pase ilimitado necesita vigencia."})
+        if self.recurring and not self.validity_days:
+            raise ValidationError({"validity_days": "Una membresía necesita la duración de su ciclo."})
         if not self.unlimited and not self.credits:
             raise ValidationError({"credits": "Indica cuántos créditos incluye."})
 
@@ -589,6 +605,8 @@ class Package(models.Model):
         what = "Clases ilimitadas" if self.unlimited else (
             f"{self.credits} crédito{'s' if self.credits != 1 else ''}"
         )
+        if self.recurring:
+            return f"{what} · membresía que se renueva cada {self.validity_days} días"
         if self.validity_days:
             return f"{what} · vigencia de {self.validity_days} días"
         return f"{what} · sin vencimiento"
@@ -1074,3 +1092,64 @@ class CheckIn(models.Model):
 
     def __str__(self):
         return f"{self.user} · {self.booking.lesson}"
+
+
+class Membership(models.Model):
+    """Un paquete que se renueva cada ciclo. El cobro de cada ciclo es una venta
+    pendiente que recepción registra como pagada; no hay cargo automático."""
+
+    STATUSES = [("activa", "Activa"), ("baja", "Dada de baja")]
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, verbose_name="Alumno", on_delete=models.CASCADE,
+        related_name="memberships",
+    )
+    package = models.ForeignKey(Package, verbose_name="Membresía", on_delete=models.PROTECT)
+    status = models.CharField("Estado", max_length=10, choices=STATUSES, default="activa")
+    current = models.ForeignKey(
+        "Purchase", verbose_name="Ciclo actual", null=True, on_delete=models.SET_NULL,
+        related_name="+",
+    )
+    renewal = models.ForeignKey(
+        "Purchase", verbose_name="Renovación por pagar", null=True, blank=True,
+        on_delete=models.SET_NULL, related_name="+",
+    )
+    cancel_at_end = models.BooleanField("Termina al final del ciclo", default=False)
+    paused_from = models.DateTimeField("Pausa desde", null=True, blank=True)
+    paused_until = models.DateTimeField("Pausa hasta", null=True, blank=True)
+    created = models.DateTimeField("Alta", auto_now_add=True)
+    ended = models.DateTimeField("Baja", null=True, blank=True)
+
+    class Meta:
+        ordering = ["status", "-created"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["user", "package"], condition=models.Q(status="activa"),
+                name="una_membresia_activa_por_paquete",
+            )
+        ]
+        verbose_name = "membresía"
+        verbose_name_plural = "membresías"
+
+    def __str__(self):
+        return f"{self.package} · {self.user}"
+
+    @property
+    def cycle_end(self):
+        return self.current.expires if self.current_id else None
+
+    def paused(self, now=None):
+        now = now or timezone.now()
+        return bool(self.paused_until and self.paused_until > now)
+
+    def state(self, now=None):
+        now = now or timezone.now()
+        if self.status == "baja":
+            return "Dada de baja"
+        if self.paused(now):
+            start = "En pausa" if self.paused_from <= now else "Pausa programada"
+            return f"{start} hasta el {timezone.localtime(self.paused_until):%d/%m}"
+        if self.cancel_at_end:
+            return "Termina al final del ciclo"
+        if self.renewal_id:
+            return "Renovación por pagar"
+        return "Activa"

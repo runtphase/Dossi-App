@@ -897,7 +897,7 @@ class PackagesAndPasses(TestCase):
         self.assertIn("5 crédito(s)", mail.outbox[-1].body)
         purchase.refresh_from_db()
         self.assertIsNotNone(purchase.notified_at)
-        self.assertEqual(housekeeping(timezone.now() + timedelta(days=11)), (1, 0))
+        self.assertEqual(housekeeping(timezone.now() + timedelta(days=11)), (1, 0, (0, 0)))
         self.assertEqual(ledger.balance(self.student), 0)
 
     def test_refund_after_expiry_goes_to_pool(self):
@@ -2159,3 +2159,151 @@ class CheckInWithCode(TestCase):
         self.assertEqual(self.client.get("/equipo/llegadas/").status_code, 404)
         self.client.force_login(self.coach)
         self.assertNotContains(self.client.get(f"/coach/?clase={self.lesson.pk}"), "Código de llegada")
+
+
+from .models import Membership, Package as CatalogPackage, Purchase as Sale
+from . import memberships as cycles
+from .packages import housekeeping as daily_tasks, sell as sell_at_desk
+
+
+class RecurringMemberships(TestCase):
+    """Membresía con ciclo, renovación cobrada en recepción, pausa y baja."""
+
+    def setUp(self):
+        users = get_user_model().objects
+        self.desk = users.create_user("recepcion", is_staff=True)
+        self.desk.user_permissions.add(*Permission.objects.filter(
+            codename__in=["change_purchase", "view_purchase", "view_booking",
+                          "view_studentprofile"]))
+        self.student = users.create_user("paula", first_name="Paula", email="paula@example.com")
+        self.coach = users.create_user("ana", first_name="Ana")
+        self.plan = CatalogPackage.objects.create(
+            name="Mensual", unlimited=True, validity_days=30, price=Decimal("900"),
+            recurring=True,
+        )
+        self.first = sell_at_desk(self.student, self.plan, "efectivo", actor=self.desk)
+        self.membership = Membership.objects.get()
+
+    def test_selling_a_recurring_package_opens_the_membership(self):
+        self.assertEqual(self.membership.current, self.first)
+        self.assertEqual(self.membership.state(), "Activa")
+        self.client.force_login(self.student)
+        page = self.client.get("/cuenta/membresia/")
+        self.assertContains(page, "Mensual")
+        self.assertContains(page, "membresía que se renueva cada 30 días")
+
+    def test_renewal_is_issued_before_the_end_and_paid_at_the_desk(self):
+        self.assertEqual(daily_tasks(timezone.now() + timedelta(days=10))[2], (0, 0))
+        with self.captureOnCommitCallbacks(execute=True):
+            issued, _ = cycles.run(timezone.now() + timedelta(days=26))
+        self.assertEqual(issued, 1)
+        self.assertEqual(cycles.run(timezone.now() + timedelta(days=27)), (0, 0))
+        self.membership.refresh_from_db()
+        renewal = self.membership.renewal
+        self.assertEqual(renewal.status, "pendiente")
+        self.assertTrue(any("Renovación de tu membresía" in m.subject for m in mail.outbox))
+        self.client.force_login(self.desk)
+        self.assertContains(self.client.get("/equipo/membresias/"), "Paula")
+        response = self.client.post(f"/equipo/membresias/{self.membership.pk}/",
+                                    {"accion": "cobrar", "metodo": "tarjeta", "referencia": ""})
+        self.membership.refresh_from_db()
+        self.assertIsNotNone(self.membership.renewal)
+        self.client.post(f"/equipo/membresias/{self.membership.pk}/",
+                         {"accion": "cobrar", "metodo": "tarjeta", "referencia": "TPV 7"})
+        self.membership.refresh_from_db()
+        renewal.refresh_from_db()
+        self.assertEqual(renewal.status, "pagada")
+        self.assertEqual(renewal.starts, self.first.expires)
+        self.assertEqual(self.membership.current, renewal)
+        self.assertIsNone(self.membership.renewal)
+        self.assertEqual(Membership.objects.count(), 1)
+
+    def test_pause_blocks_booking_and_extends_the_cycle(self):
+        end = self.first.expires
+        start = timezone.localdate() + timedelta(days=2)
+        self.client.force_login(self.student)
+        self.client.post(f"/cuenta/membresia/{self.membership.pk}/",
+                         {"accion": "pausar", "desde": start.isoformat(), "dias": "7"})
+        self.first.refresh_from_db()
+        self.assertEqual(self.first.expires, end + timedelta(days=7))
+        self.membership.refresh_from_db()
+        self.assertTrue(self.membership.state().startswith("Pausa programada"))
+        during = Lesson.objects.create(
+            title="Reformer", coach="Ana", coach_account=self.coach, room="Sala 1",
+            capacity=4, starts=timezone.now() + timedelta(days=4),
+        )
+        self.assertContains(self.client.post(f"/clases/{during.pk}/reservar/", follow=True),
+                            "en pausa")
+        self.assertFalse(Booking.objects.filter(lesson=during).exists())
+        self.client.post(f"/cuenta/membresia/{self.membership.pk}/", {"accion": "reanudar"})
+        self.first.refresh_from_db()
+        self.assertEqual(self.first.expires, end)
+        self.client.post(f"/clases/{during.pk}/reservar/")
+        self.assertTrue(Booking.objects.filter(lesson=during, active=True).exists())
+
+    def test_student_pause_respects_the_studio_limit(self):
+        policy = Policy.current()
+        policy.pause_max_days = 0
+        policy.save()
+        with self.assertRaisesMessage(cycles.MembershipError, "recepción"):
+            cycles.pause(self.membership, timezone.localdate(), 3, self.student)
+        cycles.pause(self.membership, timezone.localdate(), 40, self.desk, by_staff=True)
+        with self.assertRaises(cycles.MembershipError):
+            cycles.pause(self.membership, timezone.localdate(), 3, self.desk, by_staff=True)
+
+    def test_pause_refuses_dates_with_bookings(self):
+        lesson = Lesson.objects.create(
+            title="Mat", coach="Ana", coach_account=self.coach, room="Sala 1", capacity=4,
+            starts=timezone.now() + timedelta(days=3),
+        )
+        Booking.objects.create(lesson=lesson, user=self.student)
+        with self.assertRaisesMessage(cycles.MembershipError, "Cancélalas"):
+            cycles.pause(self.membership, timezone.localdate() + timedelta(days=1), 5,
+                         self.student)
+
+    def test_cancel_stops_renewal_and_closes_at_cycle_end(self):
+        cycles.run(timezone.now() + timedelta(days=26))
+        self.membership.refresh_from_db()
+        renewal = self.membership.renewal
+        self.client.force_login(self.student)
+        self.client.post(f"/cuenta/membresia/{self.membership.pk}/", {"accion": "baja"})
+        self.membership.refresh_from_db()
+        renewal.refresh_from_db()
+        self.assertTrue(self.membership.cancel_at_end)
+        self.assertEqual(renewal.status, "anulada")
+        self.assertEqual(cycles.run(timezone.now() + timedelta(days=27)), (0, 0))
+        self.assertEqual(cycles.run(timezone.now() + timedelta(days=31)), (0, 1))
+        self.membership.refresh_from_db()
+        self.assertEqual(self.membership.status, "baja")
+        sell_at_desk(self.student, self.plan, "efectivo", actor=self.desk)
+        self.assertEqual(Membership.objects.filter(status="activa").count(), 1)
+
+    def test_reception_sees_and_manages_it_in_the_student_file(self):
+        self.client.force_login(self.desk)
+        page = self.client.get(f"/equipo/alumnos/{self.student.pk}/")
+        self.assertContains(page, 'id="membresias"')
+        self.client.post(f"/equipo/membresias/{self.membership.pk}/", {"accion": "baja"})
+        self.membership.refresh_from_db()
+        self.assertTrue(self.membership.cancel_at_end)
+        self.client.post(f"/equipo/membresias/{self.membership.pk}/", {"accion": "mantener"})
+        self.membership.refresh_from_db()
+        self.assertFalse(self.membership.cancel_at_end)
+
+    def test_student_cannot_touch_someone_elses_membership_or_collect(self):
+        other = get_user_model().objects.create_user("leo")
+        self.client.force_login(other)
+        self.assertEqual(self.client.post(f"/cuenta/membresia/{self.membership.pk}/",
+                                          {"accion": "baja"}).status_code, 404)
+        self.client.force_login(self.student)
+        cycles.run(timezone.now() + timedelta(days=26))
+        self.client.post(f"/cuenta/membresia/{self.membership.pk}/",
+                         {"accion": "cobrar", "metodo": "efectivo"})
+        self.membership.refresh_from_db()
+        self.assertEqual(self.membership.renewal.status, "pendiente")
+        self.assertEqual(self.client.get("/equipo/membresias/").status_code, 302)
+
+    def test_regular_packages_do_not_create_memberships(self):
+        pack = CatalogPackage.objects.create(name="8 clases", credits=8, validity_days=30,
+                                             price=Decimal("700"))
+        sell_at_desk(self.student, pack, "efectivo", actor=self.desk)
+        self.assertEqual(Membership.objects.count(), 1)

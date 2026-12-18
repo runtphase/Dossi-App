@@ -34,6 +34,15 @@ def staff_name(user):
 
 
 @transaction.atomic
+def check_pause(user, lesson):
+    from .memberships import paused_at
+
+    if paused_at(user, lesson.starts):
+        raise BookingError(
+            "La membresía está en pausa en esa fecha. Reanúdala para reservar."
+        )
+
+
 def book_lesson(user, lesson, actor, by_staff=False):
     """Inscribe al alumno y descuenta 1 crédito. Recepción puede inscribir fuera de
     la ventana de reserva y aunque el alumno esté bloqueado, pero nunca por encima
@@ -43,6 +52,7 @@ def book_lesson(user, lesson, actor, by_staff=False):
         raise BookingError("La clase ya no admite reservas.")
     if lesson.bookings.filter(user=user, active=True).exists():
         raise BookingError("Ya tiene una reserva en esta clase.")
+    check_pause(user, lesson)
     if not by_staff:
         if needs_waiver(user, policy):
             raise WaiverRequired
@@ -142,6 +152,7 @@ def reschedule(booking, lesson, actor, by_staff=False):
         raise BookingError("La clase nueva ya no admite reservas.")
     if lesson.bookings.filter(user=user, active=True).exists():
         raise BookingError("Ya tiene una reserva en esa clase.")
+    check_pause(user, lesson)
     if not by_staff:
         until = blocked_until(user, policy)
         if until:

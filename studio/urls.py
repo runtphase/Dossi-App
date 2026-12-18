@@ -2,7 +2,7 @@ from django.contrib import admin
 from django.contrib.auth import views as auth
 from django.contrib.auth.views import LoginView, LogoutView
 from django.urls import path
-from classes import account, arrivals, crm, manage, platform_sync, team, views
+from classes import account, arrivals, crm, manage, membership_views, platform_sync, team, views
 from classes.features import feature
 
 urlpatterns = [
@@ -70,6 +70,8 @@ urlpatterns = [
         crm.cancel_student_appointment,
         name="student_cancel_appointment",
     ),
+    path("equipo/membresias/", feature("paquetes")(membership_views.listing), name="memberships"),
+    path("equipo/membresias/<int:pk>/", feature("paquetes")(membership_views.staff_act), name="membership_staff_act"),
     path("equipo/llegadas/", feature("acceso")(arrivals.front_desk), name="arrivals"),
     path("equipo/asistencia/<int:pk>/", team.attendance, name="attendance"),
     path("equipo/reservas/<int:pk>/equipo/", feature("mapa_equipos")(team.seat), name="seat"),
@@ -107,6 +109,8 @@ urlpatterns = [
     path("registro/", views.signup, name="signup"),
     path("clase-de-prueba/", feature("interesados")(views.trial), name="trial"),
     path("cuenta/", account.account, name="account"),
+    path("cuenta/membresia/", feature("paquetes")(membership_views.mine), name="my_membership"),
+    path("cuenta/membresia/<int:pk>/", feature("paquetes")(membership_views.act), name="membership_act"),
     path("cuenta/pase/", feature("acceso")(arrivals.my_pass), name="my_pass"),
     path("cuenta/consentimiento/", account.waiver, name="waiver"),
     path("cuenta/calendario/", account.calendar, name="calendar"),

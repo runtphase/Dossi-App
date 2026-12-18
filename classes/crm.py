@@ -192,6 +192,9 @@ def student(request, pk):
             "lots": lots,
             "pool": packages.pool(balance, lots),
             "catalog": Package.objects.filter(active=True),
+            "memberships": membership_rows(person, now),
+            "pause_max": 90,
+            "today": timezone.localdate(),
             "methods": [m for m in Purchase.METHODS if m[0] != "en_linea"],
             "purchases": [
                 (p, packages.can_void(p))
@@ -225,6 +228,12 @@ def student(request, pk):
             "slots": appointment_options(),
         },
     )
+
+
+def membership_rows(person, now):
+    from .membership_views import decorate
+
+    return decorate(list(person.memberships.select_related("package", "current", "renewal")[:5]), now)
 
 
 def back(pk, anchor=""):
