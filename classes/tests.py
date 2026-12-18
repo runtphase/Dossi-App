@@ -2052,3 +2052,110 @@ class StudioPlan(TestCase):
         self.assertEqual(self.apply(max_staff=True).status_code, 400)
         self.assertIsNone(Studio.current().modules)
         self.assertEqual(self.client.get(self.path).status_code, 403)
+
+
+from .models import AccessCode, CheckIn
+from . import checkin as arrivals
+
+
+class CheckInWithCode(TestCase):
+    """El alumno muestra su código; recepción o el coach lo capturan y queda la asistencia."""
+
+    def setUp(self):
+        users = get_user_model().objects
+        self.coach = users.create_user("ana", first_name="Ana")
+        self.other_coach = users.create_user("eva", first_name="Eva")
+        self.student = users.create_user("paula", first_name="Paula")
+        self.desk = users.create_user("recepcion", is_staff=True)
+        self.desk.user_permissions.add(
+            Permission.objects.get(codename="change_booking"),
+            Permission.objects.get(codename="view_booking"),
+        )
+        self.lesson = Lesson.objects.create(
+            title="Reformer", coach="Ana", coach_account=self.coach, room="Sala 1",
+            starts=timezone.now() + timedelta(minutes=20), capacity=4,
+        )
+        self.booking = Booking.objects.create(lesson=self.lesson, user=self.student)
+
+    def code(self):
+        self.client.force_login(self.student)
+        page = self.client.get("/cuenta/pase/")
+        self.assertEqual(page.status_code, 200)
+        self.assertContains(page, "Reformer")
+        return AccessCode.objects.get(user=self.student).code
+
+    def test_student_sees_a_code_that_lasts_minutes_and_is_reused(self):
+        code = self.code()
+        self.assertEqual(len(code), 6)
+        self.client.get("/cuenta/pase/")
+        self.assertEqual(AccessCode.objects.get(user=self.student).code, code)
+        self.assertContains(self.client.get("/"), 'href="/cuenta/pase/"')
+
+    def test_reception_checks_in_with_the_code(self):
+        code = self.code()
+        self.client.force_login(self.desk)
+        page = self.client.get("/equipo/llegadas/")
+        self.assertContains(page, "Paula")
+        response = self.client.post("/equipo/llegadas/", {"codigo": f"{code[:3]} {code[3:]}"}, follow=True)
+        self.assertContains(response, "Paula llegó a Reformer")
+        self.booking.refresh_from_db()
+        self.assertTrue(self.booking.attended)
+        record = CheckIn.objects.get()
+        self.assertEqual((record.method, record.actor), ("recepcion", self.desk))
+        self.assertFalse(AccessCode.objects.filter(user=self.student).exists())
+        self.assertContains(self.client.get("/equipo/"), 'href="/equipo/llegadas/"')
+
+    def test_same_arrival_twice_is_reported_not_duplicated(self):
+        arrivals.check_in(self.student, self.desk, "recepcion")
+        record, new = arrivals.check_in(self.student, self.desk, "recepcion")
+        self.assertFalse(new)
+        self.assertEqual(CheckIn.objects.count(), 1)
+
+    def test_expired_or_unknown_code_and_no_booking_are_refused(self):
+        code = self.code()
+        AccessCode.objects.update(expires=timezone.now() - timedelta(seconds=1))
+        self.client.force_login(self.desk)
+        response = self.client.post("/equipo/llegadas/", {"codigo": code}, follow=True)
+        self.assertContains(response, "Código inválido o vencido")
+        self.booking.active = False
+        self.booking.save()
+        with self.assertRaisesMessage(arrivals.CheckInError, "no tiene reserva"):
+            arrivals.check_in(self.student, self.desk)
+        self.assertFalse(CheckIn.objects.exists())
+
+    def test_classes_far_away_are_not_marked(self):
+        Lesson.objects.filter(pk=self.lesson.pk).update(starts=timezone.now() + timedelta(hours=3))
+        with self.assertRaises(arrivals.CheckInError):
+            arrivals.check_in(self.student, self.desk)
+
+    def test_coach_registers_arrival_only_in_own_class(self):
+        code = self.code()
+        self.client.force_login(self.other_coach)
+        self.assertEqual(
+            self.client.post(f"/coach/clases/{self.lesson.pk}/llegada/", {"codigo": code}).status_code,
+            404,
+        )
+        self.client.force_login(self.coach)
+        self.assertContains(self.client.get(f"/coach/?clase={self.lesson.pk}"), "Código de llegada")
+        self.client.post(f"/coach/clases/{self.lesson.pk}/llegada/", {"codigo": code})
+        self.assertEqual(CheckIn.objects.get().method, "coach")
+        self.booking.refresh_from_db()
+        self.assertTrue(self.booking.attended)
+
+    def test_undoing_attendance_removes_the_arrival(self):
+        arrivals.check_in(self.student, self.desk, "recepcion")
+        self.client.force_login(self.desk)
+        self.client.post(f"/equipo/asistencia/{self.booking.pk}/", {"estado": "pendiente"})
+        self.assertFalse(CheckIn.objects.exists())
+
+    def test_without_the_module_the_three_views_hide_it(self):
+        studio = Studio.current()
+        studio.modules = ["citas"]
+        studio.save()
+        self.client.force_login(self.student)
+        self.assertEqual(self.client.get("/cuenta/pase/").status_code, 404)
+        self.assertNotContains(self.client.get("/"), "Mi pase")
+        self.client.force_login(self.desk)
+        self.assertEqual(self.client.get("/equipo/llegadas/").status_code, 404)
+        self.client.force_login(self.coach)
+        self.assertNotContains(self.client.get(f"/coach/?clase={self.lesson.pk}"), "Código de llegada")

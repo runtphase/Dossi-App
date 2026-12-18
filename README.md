@@ -47,7 +47,7 @@ El equipo de la plataforma administra la marca blanca de todos los estudios desd
 - **Configuración y plan**: etapa, responsables, zona horaria, moneda, idioma, módulos contratados y límites del plan (alumnos activos y cuentas del equipo). «Aplicar al portal» envía el plan firmado a `/plataforma/configuracion/` y guarda el uso que devuelve; «Consultar uso» lo actualiza. El resumen avisa si hay cambios sin aplicar o si el estudio supera sus alumnos activos.
 
 **Qué hace el plan en el portal.** Sin plan aplicado, el portal ofrece todos los módulos y usa `STUDIO_TIMEZONE` y `STUDIO_CURRENCY`, como siempre. Con plan:
-- *Alumno*: no ve ni puede abrir los módulos no incluidos (paquetes, citas, mensajes, clase de prueba, elección de reformer, agenda embebida); sus páginas responden 404. Fechas y horas en la zona del estudio; precios en su moneda.
+- *Alumno*: no ve ni puede abrir los módulos no incluidos (paquetes, citas, mensajes, clase de prueba, elección de reformer, agenda embebida, check-in); sus páginas responden 404. Fechas y horas en la zona del estudio; precios en su moneda.
 - *Coach*: sin «Mi liquidación» si no hay nómina, sin «Mis números» si no hay reportes, sin mensajes a la clase ni mapa de equipos si no están incluidos.
 - *Recepción*: la agenda, la ficha del alumno y la administración ocultan lo no incluido. La titular ve en Administración el uso del plan. Al llegar al límite de cuentas del equipo no puede dar acceso a otra; el límite de alumnos activos solo avisa, nunca bloquea a nadie. Alumno activo: con una clase reservada desde hace 30 días en adelante, o una compra en los últimos 30 días.
 - Las compras ya hechas conservan la moneda con la que se vendieron.
@@ -57,6 +57,15 @@ El equipo de la plataforma administra la marca blanca de todos los estudios desd
 **Enlace entre panel y portal.** El panel deriva una clave por estudio a partir de `PLATFORM_MASTER_KEY`. Se consulta en Alta técnica (cada consulta queda en el historial) y se copia a la variable privada `PLATFORM_KEY` del servicio del estudio. Con ella el portal acepta en `/plataforma/marca/` y `/plataforma/configuracion/` solo peticiones firmadas y recientes; sin `PLATFORM_KEY` esas rutas no existen. Rotar la clave invalida la anterior.
 
 **Despliegue.** Un servicio más con la misma imagen y un volumen propio, con `DJANGO_SETTINGS_MODULE=plataforma.settings`, `SECRET_KEY`, `PLATFORM_MASTER_KEY` (al menos 40 caracteres) y `ADMIN_USERNAME`/`ADMIN_PASSWORD` para la primera cuenta. Sus pruebas se ejecutan con `DJANGO_SETTINGS_MODULE=plataforma.settings python manage.py test plataforma`. Pendiente: MFA en el acceso y el alta técnica automatizada.
+
+## Check-in con código
+
+Módulo «Check-in con código» (`acceso`), incluido por defecto y apagable desde el plan.
+- *Alumno*: «Mi pase» (`/cuenta/pase/`, también en el menú y en Mi cuenta) muestra un código de 6 dígitos que vence a los 5 minutos y se renueva solo, junto con sus clases de la próxima hora.
+- *Recepción*: «Llegadas» (`/equipo/llegadas/`, permiso de cambiar reservas) captura el código, lista quién está por llegar con los botones de asistencia de siempre y quién llegó hoy; se actualiza cada minuto.
+- *Coach*: en su clase de hoy aparece «Código de llegada»; solo marca alumnos de esa clase.
+
+El código marca «Asistió» en la reserva activa cuya clase empieza en la próxima hora o empezó hace menos de 30 minutos, guarda quién la registró y se anula. Repetirlo no duplica la llegada; deshacer la asistencia la borra. Por ahora solo hay acceso a clases con reserva: el acceso libre de un gimnasio de piso, el QR y el control de puerta quedan en el [registro de referencias](docs/specs/2026-12-18-referencias-app-gimnasios.md).
 
 ## Programación de clases y citas
 

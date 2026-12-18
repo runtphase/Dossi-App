@@ -1,0 +1,12 @@
+{% extends "base.html" %}{% block title %}Mi pase{% endblock %}{% block body %}
+<p class="kicker">{{ studio_name }}</p><h1>Mi pase</h1>
+<div class="split"><section class="card pass" aria-live="polite">
+<p class="muted">Muéstralo en recepción o a tu coach al llegar.</p>
+<p class="pass-code" aria-label="Código {{ code.code }}">{{ code.code|slice:":3" }} {{ code.code|slice:"3:" }}</p>
+<p class="muted">Vence en <span data-seconds="{{ seconds }}" id="vence">{{ remaining }} min</span>. Se renueva solo; no lo compartas.</p>
+<p class="muted">{{ user.get_full_name|default:user.username }}</p>
+</section>
+<aside class="card"><h3>Tus clases de la próxima hora</h3>{% for b in upcoming %}<p class="movement"><small>{{ b.lesson.starts|time:"H:i" }} · {{ b.lesson.room }}</small><span>{{ b.lesson.title }}{% if b.pk in checked %} <span class="tag">Llegada registrada</span>{% endif %}</span></p>{% empty %}<p class="empty">No tienes clases que empiecen en la próxima hora. Puedes mostrar el código igual; recepción verá tu reserva cuando esté cerca.</p>{% endfor %}
+<p><a href="{% url 'mine' %}">Ver mis reservas</a></p></aside></div>
+<script>(function(){var e=document.getElementById("vence"),s=+e.dataset.seconds;setInterval(function(){s-=1;if(s<=0){location.reload();return}e.textContent=Math.floor(s/60)+":"+String(s%60).padStart(2,"0")+" min"},1000)})();</script>
+{% endblock %}

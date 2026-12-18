@@ -2,7 +2,7 @@ from django.contrib import admin
 from django.contrib.auth import views as auth
 from django.contrib.auth.views import LoginView, LogoutView
 from django.urls import path
-from classes import account, crm, manage, platform_sync, team, views
+from classes import account, arrivals, crm, manage, platform_sync, team, views
 from classes.features import feature
 
 urlpatterns = [
@@ -13,6 +13,7 @@ urlpatterns = [
     path("coach/clases/<int:pk>/suplente/", team.coach_request_sub, name="coach_request_sub"),
     path("coach/suplencias/<int:pk>/retirar/", team.coach_withdraw_sub, name="coach_withdraw_sub"),
     path("coach/suplencias/<int:pk>/tomar/", team.coach_take_sub, name="coach_take_sub"),
+    path("coach/clases/<int:pk>/llegada/", feature("acceso")(arrivals.coach_code), name="coach_check_in"),
     path("coach/asistencia/<int:pk>/", team.coach_attendance, name="coach_attendance"),
     path(
         "coach/citas/<int:pk>/asistencia/",
@@ -69,6 +70,7 @@ urlpatterns = [
         crm.cancel_student_appointment,
         name="student_cancel_appointment",
     ),
+    path("equipo/llegadas/", feature("acceso")(arrivals.front_desk), name="arrivals"),
     path("equipo/asistencia/<int:pk>/", team.attendance, name="attendance"),
     path("equipo/reservas/<int:pk>/equipo/", feature("mapa_equipos")(team.seat), name="seat"),
     path(
@@ -105,6 +107,7 @@ urlpatterns = [
     path("registro/", views.signup, name="signup"),
     path("clase-de-prueba/", feature("interesados")(views.trial), name="trial"),
     path("cuenta/", account.account, name="account"),
+    path("cuenta/pase/", feature("acceso")(arrivals.my_pass), name="my_pass"),
     path("cuenta/consentimiento/", account.waiver, name="waiver"),
     path("cuenta/calendario/", account.calendar, name="calendar"),
     path("cuenta/mensajes/", feature("mensajes")(account.inbox), name="inbox"),
