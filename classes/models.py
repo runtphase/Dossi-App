@@ -540,10 +540,10 @@ def amount_label(amount):
     return f"${amount:,.2f}"
 
 
-def money(amount):
+def money(amount, currency=""):
     if not amount:
         return "Sin costo"
-    return f"{amount_label(amount)} {settings.STUDIO_CURRENCY}"
+    return f"{amount_label(amount)} {currency or Studio.current().currency_code}"
 
 
 class Package(models.Model):
@@ -651,7 +651,7 @@ class Purchase(models.Model):
 
     @property
     def price_label(self):
-        return money(self.price)
+        return money(self.price, self.currency)
 
     @property
     def expired(self):
@@ -847,6 +847,15 @@ class Studio(models.Model):
     instagram = models.CharField("Instagram", max_length=30, blank=True, validators=[HANDLE])
     email = models.EmailField("Correo de contacto", blank=True)
     phone = models.CharField("Teléfono", max_length=30, blank=True)
+    # Lo fija el panel central. Sin valor, el portal usa sus variables de entorno
+    # y ofrece todos los módulos, como antes de enlazarse.
+    modules = models.JSONField("Módulos contratados", null=True, blank=True, editable=False)
+    timezone_name = models.CharField("Zona horaria", max_length=40, blank=True, editable=False)
+    currency = models.CharField("Moneda", max_length=3, blank=True, editable=False)
+    max_members = models.PositiveIntegerField(
+        "Alumnos activos incluidos", null=True, blank=True, editable=False)
+    max_staff = models.PositiveIntegerField(
+        "Cuentas del equipo incluidas", null=True, blank=True, editable=False)
 
     class Meta:
         verbose_name = "marca y contacto"
@@ -863,6 +872,18 @@ class Studio(models.Model):
             cls.objects.get_or_create(pk=1, defaults={"name": settings.STUDIO_NAME})
             studio = cls.objects.defer("logo").get(pk=1)
         return studio
+
+    def has(self, module):
+        """Si el estudio tiene contratado el módulo. Sin plan fijado, todos."""
+        return self.modules is None or module in self.modules
+
+    def features(self):
+        from studio.modules import KEYS
+        return {key: self.has(key) for key in KEYS}
+
+    @property
+    def currency_code(self):
+        return self.currency or settings.STUDIO_CURRENCY
 
     @property
     def whatsapp_url(self):

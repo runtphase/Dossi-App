@@ -1,9 +1,12 @@
 """Mapa de equipos de una sala con la ocupación de una clase."""
 
-from .models import Spot
+from .models import Spot, Studio
 
 
 def room_spots(room):
+    """Equipos de la sala. Sin el módulo contratado ninguna sala tiene mapa."""
+    if not Studio.current().has("mapa_equipos"):
+        return []
     return list(Spot.objects.filter(room=room, active=True))
 
 

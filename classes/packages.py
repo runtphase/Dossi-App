@@ -8,7 +8,7 @@ from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 from . import credits
-from .models import Booking, Policy, Purchase
+from .models import Booking, Policy, Purchase, Studio
 from .scheduling import notify, when
 
 
@@ -89,7 +89,7 @@ def new_purchase(user, package, method, reference="", actor=None):
         unlimited=package.unlimited,
         credits=0 if package.unlimited else package.credits,
         price=package.price,
-        currency=settings.STUDIO_CURRENCY,
+        currency=Studio.current().currency_code,
         method=method,
         reference=reference[:100],
         actor=actor,

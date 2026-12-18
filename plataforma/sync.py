@@ -11,6 +11,7 @@ from .models import BRAND_FIELDS, PORTAL_NAMES, BrandVersion
 
 TIMEOUT = 8
 BRAND_PATH = "/plataforma/marca/"
+CONFIG_PATH = "/plataforma/configuracion/"
 
 
 class SyncError(Exception):
@@ -89,3 +90,26 @@ def live_brand(tenant):
     except (ValueError, KeyError, TypeError):
         raise SyncError("El portal devolvió una respuesta que no se pudo leer.")
     return {name: live.get(PORTAL_NAMES.get(name, name), "") for name in BRAND_FIELDS}
+
+
+def read_config(raw):
+    try:
+        return json.loads(raw)["config"]
+    except (ValueError, KeyError, TypeError):
+        raise SyncError("El portal devolvió una respuesta que no se pudo leer.")
+
+
+def apply_plan(tenant):
+    """Envía módulos, zona, moneda y límites al portal y guarda el uso que devuelve."""
+    live = read_config(call(tenant, "POST", CONFIG_PATH, tenant.plan_data()))
+    tenant.plan_applied = timezone.now()
+    tenant.usage = live.get("usage")
+    tenant.save(update_fields=["plan_applied", "usage"])
+    return live
+
+
+def refresh_usage(tenant):
+    live = read_config(call(tenant, "GET", CONFIG_PATH))
+    tenant.usage = live.get("usage")
+    tenant.save(update_fields=["usage"])
+    return live

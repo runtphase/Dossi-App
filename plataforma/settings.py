@@ -7,6 +7,7 @@ from studio.settings import *
 
 INSTALLED_APPS = [app for app in INSTALLED_APPS if app != "classes"] + ["plataforma"]
 ROOT_URLCONF = "plataforma.urls"
+MIDDLEWARE = [name for name in MIDDLEWARE if not name.startswith("classes.")]
 DATABASES["default"]["NAME"] = DATA_DIR / "plataforma.sqlite3"
 TEMPLATES[0]["OPTIONS"]["context_processors"] = [
     name for name in TEMPLATES[0]["OPTIONS"]["context_processors"] if name != "classes.views.brand"

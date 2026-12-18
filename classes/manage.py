@@ -26,8 +26,9 @@ from .admin import LessonForm, SeriesForm
 from .booking import BookingError, cancel_appointment, staff_name
 from .models import (
     Appointment, Availability, Booking, CoachProfile, CreditMovement, Lesson, Package,
-    Penalty, Policy, Purchase, Series, Service, Spot, SubRequest, Tag,
+    Penalty, Policy, Purchase, Series, Service, Spot, Studio, SubRequest, Tag,
 )
+from .features import staff_full, usage
 from .scheduling import cancel_lesson, notify_change, promote_waitlist, sync_series, waive, when
 
 DATETIME = forms.DateTimeInput(attrs={"type": "datetime-local"}, format="%Y-%m-%dT%H:%M")
@@ -518,11 +519,21 @@ SECTIONS = [
     ),
 ]
 BY_KEY = {section.key: section for section in SECTIONS}
+# Secciones que solo existen con un módulo contratado.
+SECTION_MODULES = {
+    "citas": "citas", "servicios": "citas", "disponibilidad": "citas",
+    "paquetes": "paquetes", "ventas": "paquetes", "lugares": "mapa_equipos",
+}
+
+
+def offered(key, studio=None):
+    module = SECTION_MODULES.get(key)
+    return module is None or (studio or Studio.current()).has(module)
 
 
 def section_or_404(request, key, what="view"):
     section = BY_KEY.get(key)
-    if section is None:
+    if section is None or not offered(key):
         raise Http404
     if not section.allows(request.user, what):
         raise PermissionDenied
@@ -536,27 +547,28 @@ def staff(view):
 @staff
 def hub(request):
     user = request.user
+    studio = Studio.current()
     groups = {}
     for section in SECTIONS:
-        if section.allows(user, "view"):
+        if section.allows(user, "view") and offered(section.key, studio):
             groups.setdefault(section.group, []).append(
                 (section.title, section.intro, reverse("manage_list", args=[section.key])))
     extra = [
         ("Agenda", "view_policy", "Reglas de reserva",
          "Ventana de reserva, cancelaciones, recordatorios, inasistencias y consentimiento.",
-         reverse("manage_policy")),
+         "", "manage_policy"),
         ("Personas", "view_studentprofile", "Alumnos",
-         "Fichas, saldos, reservas, notas y ventas de cada alumno.", reverse("students")),
+         "Fichas, saldos, reservas, notas y ventas de cada alumno.", "", "students"),
         ("Personas", "view_lead", "Interesados",
-         "Embudo de clase de prueba y seguimiento.", reverse("leads")),
+         "Embudo de clase de prueba y seguimiento.", "interesados", "leads"),
         ("Estudio", "view_studio", "Marca y contacto",
-         "Nombre, color, logotipo y datos de contacto del portal.", reverse("studio_brand")),
+         "Nombre, color, logotipo y datos de contacto del portal.", "", "studio_brand"),
         ("Estudio", "view_spot", "Mapa de equipos",
-         "Crear la cuadrícula de una sala y ver su mapa.", reverse("equipment")),
+         "Crear la cuadrícula de una sala y ver su mapa.", "mapa_equipos", "equipment"),
     ]
-    for group, perm, title, intro, url in extra:
-        if user.has_perm(f"classes.{perm}"):
-            groups.setdefault(group, []).append((title, intro, url))
+    for group, perm, title, intro, module, route in extra:
+        if (not module or studio.has(module)) and user.has_perm(f"classes.{perm}"):
+            groups.setdefault(group, []).append((title, intro, reverse(route)))
     if user.is_superuser:
         groups.setdefault("Estudio", []).append(
             ("Cuentas del equipo", "Quién entra a recepción y qué puede ver o cambiar.",
@@ -564,6 +576,7 @@ def hub(request):
     order = ["Agenda", "Catálogo y ventas", "Personas", "Estudio", "Registro"]
     return render(request, "manage.html", {
         "groups": [(name, groups[name]) for name in order if name in groups],
+        "plan": usage(studio) if user.is_superuser else None,
     })
 
 
@@ -709,6 +722,8 @@ AREAS = [
      ["change_studio", "add_spot", "change_spot"]),
 ]
 LEVELS = [("nada", "Sin acceso"), ("consulta", "Consulta"), ("gestion", "Gestión")]
+FULL = ("El plan del estudio ya tiene todas sus cuentas del equipo en uso. Desactiva una "
+        "o pide al equipo de Dossi ampliar el plan.")
 
 
 def area_level(codenames, view, manage):
@@ -753,10 +768,14 @@ def accounts(request):
         if request.POST.get("accion") == "existente":
             if existing is None:
                 messages.error(request, "No hay ninguna cuenta con ese usuario.")
+            elif not existing.is_staff and staff_full():
+                messages.error(request, FULL)
             else:
                 existing.is_staff = True
                 existing.save(update_fields=["is_staff"])
                 return redirect("manage_account", existing.pk)
+        elif staff_full():
+            messages.error(request, FULL)
         elif form.is_valid():
             member = form.save(commit=False)
             member.is_staff = True
@@ -770,7 +789,8 @@ def accounts(request):
         team.append((member, "Todo" if member.is_superuser else ", ".join(
             title for _, title, view, manage in AREAS
             if area_level(held, view, manage) != "nada") or "Sin áreas"))
-    return render(request, "manage_accounts.html", {"team": team, "form": form})
+    return render(request, "manage_accounts.html", {"team": team, "form": form,
+                                                    "plan": usage(), "full": staff_full()})
 
 
 @owner
@@ -788,8 +808,14 @@ def account(request, pk):
         elif locked:
             raise PermissionDenied
         else:
-            member.is_staff = request.POST.get("staff") == "on"
-            member.is_active = request.POST.get("activa") == "on"
+            wants_staff = request.POST.get("staff") == "on"
+            wants_active = request.POST.get("activa") == "on"
+            counted = member.is_staff and member.is_active
+            if wants_staff and wants_active and not counted and staff_full():
+                messages.error(request, FULL)
+                return redirect("manage_account", member.pk)
+            member.is_staff = wants_staff
+            member.is_active = wants_active
             member.save(update_fields=["is_staff", "is_active"])
             for key, _, view, manage in AREAS:
                 level = request.POST.get(f"area_{key}", "mixto")

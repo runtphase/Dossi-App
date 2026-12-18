@@ -14,10 +14,12 @@ def reminders(interval):
     envío queda marcado en la base, así que un reinicio no duplica avisos."""
     from django.db import close_old_connections
     from classes.packages import housekeeping
+    from classes.features import activate_studio_timezone
     from classes.scheduling import send_reminders
 
     while True:
         try:
+            activate_studio_timezone()
             send_reminders()
         except Exception:
             logging.exception("Fallo al enviar recordatorios")
