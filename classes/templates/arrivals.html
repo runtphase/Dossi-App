@@ -1,0 +1,9 @@
+{% extends "base.html" %}{% block title %}Llegadas{% endblock %}{% block body %}
+<a class="back" href="{% url 'team' %}">← Recepción</a>
+<p class="kicker">Recepción</p><h1>Llegadas</h1>
+<form class="card inline-code" method="post">{% csrf_token %}<label>Código del alumno<input name="codigo" inputmode="numeric" autocomplete="off" autofocus pattern="[0-9 ]{6,7}" maxlength="7" required placeholder="000000"></label><button>Registrar llegada</button>
+<p class="muted">El alumno lo ve en «Mi pase». Se marca la asistencia a su clase que empieza en la próxima hora o empezó hace menos de 30 minutos.</p></form>
+<div class="split"><section><h2>Por llegar</h2>{% for b in pending %}<div class="row"><strong>{{ b.lesson.starts|time:"H:i" }}</strong><div><a href="{% url 'student' b.user.pk %}">{{ b.user.get_full_name|default:b.user.username }}</a><small>{{ b.lesson.title }} · {{ b.lesson.room }}</small></div>{% url 'attendance' b.pk as action %}{% include "_attendance.html" with record=b action=action %}</div>{% empty %}<p class="empty">Nadie pendiente en la próxima hora.</p>{% endfor %}</section>
+<section><h2>Llegaron hoy</h2>{% for c in arrivals %}<div class="row"><strong>{{ c.created|time:"H:i" }}</strong><div>{{ c.user.get_full_name|default:c.user.username }}<small>{{ c.booking.lesson.title }} de las {{ c.booking.lesson.starts|time:"H:i" }} · {{ c.get_method_display }}</small></div></div>{% empty %}<p class="empty">Aún no hay llegadas registradas hoy.</p>{% endfor %}</section></div>
+<script>setTimeout(function(){if(!document.activeElement||document.activeElement.value==="")location.reload()},60000)</script>
+{% endblock %}

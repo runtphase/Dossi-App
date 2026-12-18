@@ -10,5 +10,6 @@ MODULES = [
     ("nomina", "Nómina de coaches"),
     ("reportes", "Reportes"),
     ("widget", "Agenda embebida"),
+    ("acceso", "Check-in con código"),
 ]
 KEYS = [key for key, _ in MODULES]

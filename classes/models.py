@@ -1027,3 +1027,50 @@ class Spot(models.Model):
 
     def __str__(self):
         return f"{self.label} · {self.room}"
+
+
+class AccessCode(models.Model):
+    """Código corto que el alumno muestra en recepción o al coach para registrar su llegada."""
+
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="access_code"
+    )
+    code = models.CharField("Código", max_length=6, unique=True)
+    expires = models.DateTimeField("Vence")
+
+    class Meta:
+        verbose_name = "código de acceso"
+        verbose_name_plural = "códigos de acceso"
+
+    def __str__(self):
+        return f"{self.user} · {self.code}"
+
+
+class CheckIn(models.Model):
+    """Llegada registrada de un alumno a una clase."""
+
+    METHODS = [
+        ("codigo", "Código del alumno"),
+        ("recepcion", "Marcado en recepción"),
+        ("coach", "Marcado por el coach"),
+    ]
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="check_ins"
+    )
+    booking = models.OneToOneField(
+        Booking, on_delete=models.PROTECT, related_name="check_in"
+    )
+    created = models.DateTimeField("Llegó", auto_now_add=True)
+    method = models.CharField("Cómo", max_length=12, choices=METHODS, default="codigo")
+    actor = models.ForeignKey(
+        settings.AUTH_USER_MODEL, verbose_name="Registró", null=True, blank=True,
+        on_delete=models.SET_NULL, related_name="+",
+    )
+
+    class Meta:
+        ordering = ["-created"]
+        verbose_name = "llegada"
+        verbose_name_plural = "llegadas"
+
+    def __str__(self):
+        return f"{self.user} · {self.booking.lesson}"

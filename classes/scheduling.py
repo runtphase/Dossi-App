@@ -7,7 +7,7 @@ from django.db.models import Count, Q
 from django.utils import timezone
 from django.utils.formats import date_format
 from . import brand, credits
-from .models import Appointment, Booking, Lesson, Penalty, Policy
+from .models import Appointment, Booking, CheckIn, Lesson, Penalty, Policy
 
 
 def when(moment):
@@ -442,6 +442,8 @@ def set_attendance(record, state, actor):
     record.attended = state == "asistio"
     record.no_show = state == "falta"
     record.save(update_fields=["attended", "no_show"])
+    if kind == "booking" and not record.attended:
+        CheckIn.objects.filter(booking=record).delete()
     if not record.no_show:
         return
     charged = min(policy.no_show_credits, credits.balance(record.user))

@@ -96,7 +96,7 @@ Las vistas siguen la regla del proyecto: alumno o socio, coach, y CRM del estudi
 | A-07 | Ver planes, paquetes, saldo y vencimientos | Todas | Hecho |
 | A-08 | Comprar plan o paquete dentro de la app | Todas | Espera conexión |
 | A-09 | Membresía recurrente con cobro automático, pausa y baja | Glofox, Virtuagym, agregadores | Falta (hoy hay paquetes y pases por periodo, sin recurrencia) |
-| A-10 | Check-in al llegar: código QR, token numérico o geolocalización | TotalPass, Wellhub, Glofox | Falta (hoy la asistencia la pasa el coach o recepción) |
+| A-10 | Check-in al llegar: código QR, token numérico o geolocalización | TotalPass, Wellhub, Glofox | Parcial: código numérico de 6 dígitos que vence en 5 minutos, en «Mi pase» (18 de diciembre). Falta QR y geolocalización |
 | A-11 | Penalización por no asistir sin cancelar | Fitpass (cargo fijo), Dossi | Hecho con créditos y bloqueo; el cargo en dinero espera conexión |
 | A-12 | Consentimiento y deslinde antes de la primera reserva | Marca blanca | Hecho |
 | A-13 | Mensajes del estudio y avisos de sus clases | Todas | Hecho por correo y dentro del portal |
@@ -125,7 +125,7 @@ Las vistas siguen la regla del proyecto: alumno o socio, coach, y CRM del estudi
 | B-05 | Liquidación y números propios | Varias | Hecho |
 | B-06 | Escribir a los inscritos de sus clases | Varias | Hecho |
 | B-07 | Marcar su propia disponibilidad para citas | Varias | Parcial (la configura recepción) |
-| B-08 | Validar el check-in del socio desde su teléfono | Wellhub (portal) | Falta; va con A-10 |
+| B-08 | Validar el check-in del socio desde su teléfono | Wellhub (portal) | Hecho: el coach captura el código en su clase de hoy |
 | B-09 | Asignar rutinas y dar seguimiento a un alumno | Trainerize | Falta; va con A-18 |
 | B-10 | Publicar contenido bajo demanda | Glofox | Falta; va con A-17 |
 
@@ -144,7 +144,7 @@ Las vistas siguen la regla del proyecto: alumno o socio, coach, y CRM del estudi
 | C-09 | Predicción de abandono | Glofox (lo anuncia) | Falta; hoy hay lista de alumnos sin visitas en 30 días |
 | C-10 | Cuentas del equipo con permisos por área | Todas | Hecho |
 | C-11 | Marca del estudio: nombre, color, logotipo, contacto | Marca blanca | Hecho |
-| C-12 | Recepción de check-ins en vivo y control de acceso por puerta | Glofox con Kisi, GymMaster | Falta |
+| C-12 | Recepción de check-ins en vivo y control de acceso por puerta | Glofox con Kisi, GymMaster | Parcial: pantalla «Llegadas» con captura del código, por llegar y llegados hoy. Falta control de puerta |
 | C-13 | Varias sedes en un mismo estudio | Glofox, Zenoti | Falta |
 | C-14 | Cobros recurrentes, reintentos y morosidad | Todas | Espera conexión |
 | C-15 | Punto de venta y productos | Glofox | Falta |
@@ -186,7 +186,7 @@ Agrupadas por lo que desbloquean. El orden es una propuesta, no una decisión.
 | --- | --- | --- | --- |
 | BE-01 | Varios estudios en una misma instalación, o aprovisionamiento automático de una instalación por estudio | D-04, D-08 | Decisión de arquitectura abierta; ver más abajo |
 | BE-02 | API para clientes distintos del portal web | A-26, D-07, frontend definitivo | Hoy las vistas devuelven HTML |
-| BE-03 | Check-in: emisión y validación de código de un solo uso, con ventana de tiempo y registro | A-10, B-08, C-12 | Wellhub exige confirmar en 20 minutos y admite corrección posterior |
+| BE-03 | Check-in: emisión y validación de código de un solo uso, con ventana de tiempo y registro | A-10, B-08, C-12 | Hecho el 18 de diciembre: ventana de 60 minutos antes a 30 después del inicio; deshacer la asistencia borra la llegada |
 | BE-04 | Membresías recurrentes: ciclo, renovación, pausa, baja, estado de pago | A-09, C-14 | El modelo se puede construir ya; el cobro espera conexión |
 | BE-05 | Módulos por estudio aplicados de verdad en el portal | D-05 | Hecho el 18 de diciembre |
 | BE-06 | Sedes dentro de un estudio | A-23, C-13 | Afecta salas, clases, reportes y permisos |
@@ -205,9 +205,9 @@ Agrupadas por lo que desbloquean. El orden es una propuesta, no una decisión.
 | ID | Superficie | Vista | Depende de |
 | --- | --- | --- | --- |
 | FE-01 | Inicio del socio: próxima clase, saldo, avisos | Alumno | — |
-| FE-02 | Pase de entrada con código y estado | Alumno | BE-03 |
-| FE-03 | Lector o validación de entrada | Coach y recepción | BE-03 |
-| FE-04 | Tablero de llegadas en vivo | Recepción | BE-03 |
+| FE-02 | Pase de entrada con código y estado | Alumno | BE-03 · Hecho |
+| FE-03 | Lector o validación de entrada | Coach y recepción | BE-03 · Hecho (captura manual; lector QR pendiente) |
+| FE-04 | Tablero de llegadas en vivo | Recepción | BE-03 · Hecho (se actualiza cada minuto) |
 | FE-05 | Mi membresía: ciclo, pausa, baja | Alumno | BE-04 |
 | FE-06 | Biblioteca de contenido y reproductor | Alumno | BE-09 |
 | FE-07 | Rutina del día y registro de progreso | Alumno y coach | BE-10 |
@@ -278,7 +278,7 @@ Ninguna está tomada. Cada una indica qué bloquea y una recomendación inicial 
 | DU-01 | Navegación del socio | Qué va en la barra inferior del celular y qué pasa a «Más» cuando se activen contenido, rutinas y pase |
 | DU-02 | Pantalla de inicio | Agenda directa, como hoy, o un inicio con la próxima clase y el saldo |
 | DU-03 | Reserva en un toque | Cuántos pasos se aceptan entre abrir la app y quedar inscrito |
-| DU-04 | Modelo de acceso | Clases con reserva, acceso libre con check-in, o ambos en el mismo estudio. Un gimnasio de piso no reserva; un estudio sí |
+| DU-04 | Modelo de acceso | Clases con reserva, acceso libre con check-in, o ambos en el mismo estudio. Un gimnasio de piso no reserva; un estudio sí. *Adoptado por ahora (18 de diciembre): solo clases con reserva; el acceso libre queda pendiente* |
 | DU-05 | Créditos o membresía | Cómo se explica al socio cuando conviven paquetes, pases y membresía recurrente |
 | DU-06 | Idiomas | Solo español o varios, y quién traduce los textos del estudio |
 | DU-07 | Accesibilidad | Nivel objetivo y cómo se comprueba en cada entrega |
@@ -290,8 +290,8 @@ Ninguna está tomada. Cada una indica qué bloquea y una recomendación inicial 
 Pensada para llegar a una alfa canónica sin pagos ni dominios.
 
 1. **DA-01 y DA-03.** Sin ellas no se puede estimar nada de lo demás. *Para avanzar se adoptan las recomendaciones iniciales (18 de diciembre): una instalación por estudio y web instalable. Se pueden revisar sin rehacer lo construido.*
-2. **Hecho: BE-05, BE-15 y F-06.** El panel ya guarda módulos, zona horaria y moneda; falta que el portal los obedezca y que cada plan tenga sus límites, como en Fitune. Es lo que convierte a Dossi en genérica.
-3. **DU-04, BE-03, FE-02, FE-03, FE-04.** Check-in. Es la función que distingue un gimnasio de un estudio y la más repetida en las referencias.
+2. **Hecho: BE-05, BE-15 y F-06.** El panel fija módulos, zona horaria, moneda y límites, y el portal los obedece, como en Fitune. Es lo que convierte a Dossi en genérica.
+3. **Hecho: BE-03, FE-02, FE-03, FE-04** (módulo «Check-in con código»); DU-04 adoptado solo con reserva. Check-in. Es la función que distingue un gimnasio de un estudio y la más repetida en las referencias.
 4. **BE-04 y FE-05.** Membresía recurrente sin cobro: ciclo, pausa y baja, con el pago registrado a mano.
 5. **BE-01 y FE-09.** Alta de un estudio sin intervención técnica.
 6. **FE-01, FE-10 y DV-01.** Inicio del socio y editor de marca con vista previa.

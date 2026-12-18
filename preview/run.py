@@ -226,6 +226,18 @@ def seed():
                      if key in ("agenda", "alumnos", "ventas", "interesados")]
             helper.user_permissions.set(Permission.objects.filter(
                 content_type__app_label="classes", codename__in=names))
+        # Una clase que empieza pronto, para ver el pase y las llegadas.
+        from classes.checkin import arriving, check_in
+
+        if not arriving().exists():
+            soon = Lesson.objects.create(
+                title="Mat express", mode="mat", coach="Ana Ruiz", coach_account=coach,
+                room="Sala 2", capacity=6,
+                starts=timezone.now().replace(second=0, microsecond=0) + timedelta(minutes=25),
+            )
+            for name in ("paula", "leo"):
+                Booking.objects.get_or_create(lesson=soon, user=users.get(username=name))
+            check_in(users.get(username="leo"), reception, "recepcion")
         from classes.models import Series
         from classes.scheduling import sync_series
 
