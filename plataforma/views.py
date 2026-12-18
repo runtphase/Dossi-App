@@ -134,10 +134,27 @@ def section(request, slug, key):
     if request.method == "POST":
         if not can_edit(request.user):
             raise PermissionDenied
+        action = request.POST.get("accion", "guardar")
+        if key == "configuracion" and action in ("aplicar", "uso"):
+            try:
+                if action == "aplicar":
+                    sync.apply_plan(tenant)
+                    record(request.user, tenant, "Plan aplicado al portal", plan_summary(tenant))
+                    messages.success(request, "El portal ya usa este plan.")
+                else:
+                    sync.refresh_usage(tenant)
+                    messages.success(request, "Actualizamos el uso del portal.")
+            except sync.SyncError as error:
+                messages.error(request, f"No se pudo: {error}")
+            return redirect(route, tenant.slug)
         form = form_class(request.POST, instance=tenant)
         if form.is_valid():
             detail = changes(form)
+            plan_fields = set(PLAN_FIELDS) & set(form.changed_data)
             form.save()
+            if key == "configuracion" and plan_fields:
+                tenant.plan_changed = timezone.now()
+                tenant.save(update_fields=["plan_changed"])
             if detail:
                 record(request.user, tenant, f"{title} actualizada" if key == "configuracion"
                        else f"{title} actualizados", detail)
@@ -147,7 +164,18 @@ def section(request, slug, key):
         for field in form.fields.values():
             field.disabled = True
     return tenant_page(request, tenant, "panel/section.html", key, form=form, title=title,
-                       intro=intro)
+                       intro=intro, plan=key == "configuracion")
+
+
+PLAN_FIELDS = ["modules", "timezone", "currency", "max_members", "max_staff"]
+
+
+def plan_summary(tenant):
+    limits = lambda value: "sin límite" if value is None else str(value)  # noqa: E731
+    return (f"Módulos: {', '.join(tenant.module_labels()) or 'ninguno'}. "
+            f"Zona {tenant.timezone}, moneda {tenant.currency}. "
+            f"Alumnos activos: {limits(tenant.max_members)}; "
+            f"cuentas del equipo: {limits(tenant.max_staff)}.")
 
 
 @allowed("view_tenant")

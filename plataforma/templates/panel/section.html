@@ -1,4 +1,10 @@
 {% extends "panel/tenant.html" %}{% block tab %}
-<section class="card narrow"><h2>{{ title }}</h2><p class="muted">{{ intro }}</p>
+<div class="split"><section class="card"><h2>{{ title }}</h2><p class="muted">{{ intro }}</p>
 <form class="stack" method="post">{% csrf_token %}{{ form.as_p }}{% if can_edit %}<p><button>Guardar</button></p>{% else %}<p class="muted">Tu rol es de consulta: puedes ver estos datos, pero no cambiarlos.</p>{% endif %}</form></section>
+{% if plan %}<section class="card"><h2>Plan en el portal</h2>
+{% if not tenant.service_url %}<p class="muted">Enlaza el portal en «Alta técnica» para aplicar el plan.</p>
+{% else %}{% if not tenant.plan_applied %}<p class="notice warn">El portal todavía no tiene un plan: ofrece todos los módulos y usa sus variables de zona horaria y moneda.</p>{% elif tenant.plan_pending %}<p class="notice warn">Hay cambios de plan sin aplicar. El portal sigue con el plan aplicado el {{ tenant.plan_applied|date:"j M Y · H:i" }}.</p>{% else %}<p class="notice">Aplicado el {{ tenant.plan_applied|date:"j M Y · H:i" }}.</p>{% endif %}
+{% if tenant.usage %}<div class="stats plan"><div><b>{{ tenant.usage.active_members }}{% if tenant.max_members is not None %} <small>de {{ tenant.max_members }}</small>{% endif %}</b><small>alumnos activos</small></div><div><b>{{ tenant.usage.staff }}{% if tenant.max_staff is not None %} <small>de {{ tenant.max_staff }}</small>{% endif %}</b><small>cuentas del equipo</small></div></div>{% if tenant.over_plan %}<p class="notice warn">El estudio supera los alumnos activos de su plan. Nadie pierde el acceso.</p>{% endif %}{% endif %}
+{% if can_edit %}<form method="post" class="actions">{% csrf_token %}<button name="accion" value="aplicar">Aplicar al portal</button><button class="secondary" name="accion" value="uso">Consultar uso</button></form>{% endif %}{% endif %}
+<p class="muted spaced">Lo que el plan cambia en el portal: el alumno, el coach y recepción dejan de ver los módulos no incluidos y sus páginas responden 404; las fechas se muestran en la zona del estudio; la moneda se usa en los precios y ventas nuevas; y recepción ve su uso del plan.</p></section>{% endif %}</div>
 {% endblock %}

@@ -199,6 +199,46 @@ class Panel(TestCase):
                "payment_note": ""}
         self.assertContains(self.client.post("/estudios/centro/cobros/", bad), "Sin proveedor")
 
+    def test_plan_is_marked_pending_applied_signed_and_usage_kept(self):
+        data = {"name": "Estudio Centro", "stage": "activo", "owner_name": "Marta",
+                "owner_email": "marta@example.com", "owner_phone": "", "manager": self.ops.pk,
+                "timezone": "America/Bogota", "currency": "COP", "language": "es",
+                "modules": ["citas", "reportes"], "max_members": "50", "max_staff": "",
+                "notes": ""}
+        self.client.post("/estudios/centro/configuracion/", data)
+        self.tenant.refresh_from_db()
+        self.assertTrue(self.tenant.plan_pending)
+        self.assertIn("Plan sin aplicar en el portal", self.tenant.attention())
+        sent = []
+        usage = {"active_members": 61, "max_members": 50, "staff": 2, "max_staff": None}
+
+        def portal(request, timeout):
+            sent.append(request)
+            return Reply(json.dumps({"config": {"usage": usage}}).encode())
+
+        with mock.patch("plataforma.sync.urllib.request.urlopen", portal):
+            page = self.client.post("/estudios/centro/configuracion/", {"accion": "aplicar"},
+                                    follow=True)
+        self.assertContains(page, "El portal ya usa este plan.")
+        request = sent[0]
+        self.assertEqual(request.full_url, "https://centro.example/plataforma/configuracion/")
+        self.assertTrue(verify(self.tenant.link_key, request.get_header(HEADER.capitalize()),
+                               "POST", "/plataforma/configuracion/", request.data))
+        self.assertEqual(json.loads(request.data), {
+            "modules": ["citas", "reportes"], "timezone": "America/Bogota", "currency": "COP",
+            "max_members": 50, "max_staff": None})
+        self.tenant.refresh_from_db()
+        self.assertFalse(self.tenant.plan_pending)
+        self.assertTrue(self.tenant.over_plan)
+        self.assertIn("Más alumnos activos que los del plan", self.tenant.attention())
+        self.assertContains(page, "61")
+        self.assertTrue(AuditEntry.objects.filter(action="Plan aplicado al portal").exists())
+
+    def test_support_cannot_apply_the_plan(self):
+        self.client.force_login(self.support)
+        response = self.client.post("/estudios/centro/configuracion/", {"accion": "aplicar"})
+        self.assertEqual(response.status_code, 403)
+
     def test_team_is_managed_by_administration_only(self):
         self.assertEqual(self.client.get("/equipo/").status_code, 403)
         self.client.force_login(self.admin)

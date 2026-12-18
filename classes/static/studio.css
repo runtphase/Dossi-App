@@ -1122,3 +1122,14 @@ fieldset.group legend {
   overflow-wrap: anywhere;
   margin: 8px 0;
 }
+
+/* Uso del plan: cifra con su límite. */
+.stats.plan, .plan-usage .stats {
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+}
+.stats b small {
+  display: inline;
+  font-size: .45em;
+  color: var(--muted);
+  white-space: nowrap;
+}

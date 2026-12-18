@@ -1,6 +1,7 @@
 from django.conf import settings
 from django.core.validators import RegexValidator
 from django.db import models
+from studio.modules import MODULES  # noqa: F401  (lo usan formularios y vistas)
 from studio.signing import derive_key
 
 HEX_COLOR = RegexValidator(r"^#[0-9a-fA-F]{6}$", "Usa el formato #RRGGBB.")
@@ -14,17 +15,6 @@ STAGES = [
     ("activo", "Activo"),
     ("pausado", "Pausado"),
     ("archivado", "Archivado"),
-]
-MODULES = [
-    ("citas", "Citas individuales"),
-    ("paquetes", "Paquetes y membresías"),
-    ("pago_en_linea", "Pago en línea"),
-    ("mapa_equipos", "Elección de reformer"),
-    ("mensajes", "Mensajes"),
-    ("interesados", "Interesados y clase de prueba"),
-    ("nomina", "Nómina de coaches"),
-    ("reportes", "Reportes"),
-    ("widget", "Agenda embebida"),
 ]
 BRAND_FIELDS = ["public_name", "accent", "address", "maps_url", "whatsapp", "instagram", "email", "phone"]
 # Nombre de cada dato de marca en el portal del estudio.
@@ -68,6 +58,17 @@ class Tenant(models.Model):
     language = models.CharField("Idioma", max_length=5, default="es",
                                 choices=[("es", "Español"), ("en", "Inglés")])
     modules = models.JSONField("Módulos contratados", default=list, blank=True)
+    max_members = models.PositiveIntegerField(
+        "Alumnos activos incluidos", null=True, blank=True,
+        help_text="Vacío: sin límite. Alumno activo: con una clase en los últimos 30 días o "
+                  "más adelante, o una compra en los últimos 30 días. No bloquea a nadie.")
+    max_staff = models.PositiveIntegerField(
+        "Cuentas del equipo incluidas", null=True, blank=True,
+        help_text="Vacío: sin límite. Al llegar al límite el estudio no puede dar acceso a "
+                  "otra cuenta.")
+    plan_changed = models.DateTimeField(null=True, blank=True, editable=False)
+    plan_applied = models.DateTimeField(null=True, blank=True, editable=False)
+    usage = models.JSONField(null=True, blank=True, editable=False)
 
     environment = models.CharField(
         "Entorno", max_length=12, default="pruebas",
@@ -148,6 +149,22 @@ class Tenant(models.Model):
     def brand_data(self):
         return {name: getattr(self, name) for name in BRAND_FIELDS}
 
+    def plan_data(self):
+        return {"modules": self.modules, "timezone": self.timezone, "currency": self.currency,
+                "max_members": self.max_members, "max_staff": self.max_staff}
+
+    @property
+    def plan_pending(self):
+        return bool(self.plan_changed and (
+            self.plan_applied is None or self.plan_changed > self.plan_applied
+        ))
+
+    @property
+    def over_plan(self):
+        usage = self.usage or {}
+        return bool(self.max_members is not None
+                    and usage.get("active_members", 0) > self.max_members)
+
     def module_labels(self):
         names = dict(MODULES)
         return [names[key] for key in self.modules if key in names]
@@ -159,6 +176,7 @@ class Tenant(models.Model):
             ("Portal enlazado", bool(self.service_url)),
             ("Portal responde", self.healthy is True),
             ("Marca publicada", bool(self.brand_published) and not self.unpublished),
+            ("Plan aplicado", bool(self.plan_applied) and not self.plan_pending),
             ("Cobros conectados", self.payment_status == "conectado"),
         ]
 
@@ -173,6 +191,10 @@ class Tenant(models.Model):
             items.append("Sin portal enlazado")
         if self.unpublished:
             items.append("Marca con cambios sin publicar")
+        if self.service_url and (self.plan_pending or not self.plan_applied):
+            items.append("Plan sin aplicar en el portal")
+        if self.over_plan:
+            items.append("Más alumnos activos que los del plan")
         if self.payment_status == "fallos":
             items.append("Cobros con fallos")
         elif self.payment_provider != "ninguno" and self.payment_status != "conectado":

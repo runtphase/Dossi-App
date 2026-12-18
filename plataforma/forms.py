@@ -29,17 +29,18 @@ class ConfigForm(forms.ModelForm):
     modules = forms.MultipleChoiceField(
         label="Módulos contratados", choices=MODULES, required=False,
         widget=forms.CheckboxSelectMultiple,
-        help_text="Registro de lo contratado. Todavía no activa ni desactiva funciones en el portal.",
+        help_text="El portal muestra solo estos módulos, en las tres vistas, al aplicar el plan.",
     )
 
     class Meta:
         model = Tenant
         fields = ["name", "stage", "owner_name", "owner_email", "owner_phone", "manager",
-                  "timezone", "currency", "language", "modules", "notes"]
+                  "timezone", "currency", "language", "modules", "max_members", "max_staff",
+                  "notes"]
         widgets = {"notes": forms.Textarea(attrs={"rows": 3})}
         help_texts = {
-            "timezone": "Zona IANA. En el portal se aplica con la variable STUDIO_TIMEZONE.",
-            "currency": "Código de tres letras. En el portal se aplica con STUDIO_CURRENCY.",
+            "timezone": "Zona IANA, por ejemplo America/Mexico_City. Se aplica al portal con el plan.",
+            "currency": "Código de tres letras. Se aplica a los precios nuevos del portal con el plan.",
         }
 
     def __init__(self, *args, **kwargs):

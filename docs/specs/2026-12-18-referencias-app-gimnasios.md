@@ -75,7 +75,7 @@ Otras fuentes dan rangos de 0 a 199 y de 0 a 249 USD al mes. Facturación mensua
 | F-03 | Enlace de transmisión en vivo por clase | Alumno y coach | Hecho (campo «Enlace de la sesión en línea» en la clase) |
 | F-04 | Aparecer en Reserve with Google | CRM | Espera conexión |
 | F-05 | Sincronizar contactos con una herramienta de correo masivo | CRM | Falta |
-| F-06 | Límites por plan (clientes activos, personas del equipo) aplicados en el portal | Plataforma | Falta; va con D-05 y D-06 |
+| F-06 | Límites por plan (clientes activos, personas del equipo) aplicados en el portal | Plataforma y CRM | Hecho: el límite de cuentas bloquea; el de alumnos activos avisa |
 
 ## Inventario de funciones
 
@@ -159,7 +159,7 @@ Las vistas siguen la regla del proyecto: alumno o socio, coach, y CRM del estudi
 | D-02 | Marca por estudio con borrador, publicación y versiones | Proveedores marca blanca | Hecho |
 | D-03 | Roles internos y registro de actividad | — | Hecho |
 | D-04 | Alta de un estudio nuevo sin intervención técnica | Glofox («días, no meses») | Parcial (el alta se registra; el aprovisionamiento es manual) |
-| D-05 | Módulos activables por estudio y por plan | Todas | Parcial (se registran; el portal aún no los aplica) |
+| D-05 | Módulos activables por estudio y por plan | Todas | Hecho: el panel aplica el plan y el portal oculta lo no incluido en las tres vistas |
 | D-06 | Cobro de la suscripción al estudio, planes y límites | Todas | Espera conexión |
 | D-07 | Publicación en tiendas de apps a nombre del estudio | Trainerize, Virtuagym | Falta; ver decisiones |
 | D-08 | Plantillas de inicio por tipo de negocio (pilates, box, gimnasio) | Varias | Falta |
@@ -188,7 +188,7 @@ Agrupadas por lo que desbloquean. El orden es una propuesta, no una decisión.
 | BE-02 | API para clientes distintos del portal web | A-26, D-07, frontend definitivo | Hoy las vistas devuelven HTML |
 | BE-03 | Check-in: emisión y validación de código de un solo uso, con ventana de tiempo y registro | A-10, B-08, C-12 | Wellhub exige confirmar en 20 minutos y admite corrección posterior |
 | BE-04 | Membresías recurrentes: ciclo, renovación, pausa, baja, estado de pago | A-09, C-14 | El modelo se puede construir ya; el cobro espera conexión |
-| BE-05 | Módulos por estudio aplicados de verdad en el portal | D-05 | El panel ya los guarda |
+| BE-05 | Módulos por estudio aplicados de verdad en el portal | D-05 | Hecho el 18 de diciembre |
 | BE-06 | Sedes dentro de un estudio | A-23, C-13 | Afecta salas, clases, reportes y permisos |
 | BE-07 | Notificaciones por más canales: push y mensajería | A-14, C-06 | Hoy solo correo |
 | BE-08 | Reglas de automatización configurables por el estudio | C-06, C-09 | |
@@ -198,7 +198,7 @@ Agrupadas por lo que desbloquean. El orden es una propuesta, no una decisión.
 | BE-12 | Entrada de reservas y check-ins de agregadores | C-16 | Reservas aceptadas automáticamente salvo cupo lleno; visita sin reserva no cuenta |
 | BE-13 | Productos, inventario y punto de venta | A-21, C-15 | |
 | BE-14 | Cuentas vinculadas: invitados y familia | A-24 | |
-| BE-15 | Zona horaria y moneda por estudio aplicadas en el portal | Operar fuera de una sola región | El panel ya las registra |
+| BE-15 | Zona horaria y moneda por estudio aplicadas en el portal | Operar fuera de una sola región | Hecho el 18 de diciembre |
 
 ## Superficies de frontend que faltan
 
@@ -289,8 +289,8 @@ Ninguna está tomada. Cada una indica qué bloquea y una recomendación inicial 
 
 Pensada para llegar a una alfa canónica sin pagos ni dominios.
 
-1. **DA-01 y DA-03.** Sin ellas no se puede estimar nada de lo demás.
-2. **BE-05, BE-15 y F-06.** El panel ya guarda módulos, zona horaria y moneda; falta que el portal los obedezca y que cada plan tenga sus límites, como en Fitune. Es lo que convierte a Dossi en genérica.
+1. **DA-01 y DA-03.** Sin ellas no se puede estimar nada de lo demás. *Para avanzar se adoptan las recomendaciones iniciales (18 de diciembre): una instalación por estudio y web instalable. Se pueden revisar sin rehacer lo construido.*
+2. **Hecho: BE-05, BE-15 y F-06.** El panel ya guarda módulos, zona horaria y moneda; falta que el portal los obedezca y que cada plan tenga sus límites, como en Fitune. Es lo que convierte a Dossi en genérica.
 3. **DU-04, BE-03, FE-02, FE-03, FE-04.** Check-in. Es la función que distingue un gimnasio de un estudio y la más repetida en las referencias.
 4. **BE-04 y FE-05.** Membresía recurrente sin cobro: ciclo, pausa y baja, con el pago registrado a mano.
 5. **BE-01 y FE-09.** Alta de un estudio sin intervención técnica.

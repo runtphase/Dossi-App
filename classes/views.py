@@ -62,8 +62,10 @@ def brand(request):
         "studio": studio,
         "studio_name": studio.name,
         "teaches": teaches,
-        "offers_appointments": Service.objects.filter(active=True).exists(),
-        "trial_enabled": not (user and user.is_authenticated) and Policy.current().trial_enabled,
+        "features": studio.features(),
+        "offers_appointments": studio.has("citas") and Service.objects.filter(active=True).exists(),
+        "trial_enabled": (not (user and user.is_authenticated) and studio.has("interesados")
+                          and Policy.current().trial_enabled),
         "unread_messages": messaging.unread(user) if user and user.is_authenticated else 0,
     }
 
@@ -517,7 +519,7 @@ def catalog(request):
             "lots": lots,
             "balance": balance,
             "pool": packages.pool(balance, lots) if balance is not None else 0,
-            "online": payments.enabled(),
+            "online": payments.enabled() and Studio.current().has("pago_en_linea"),
             "pending": user.purchases.filter(status="pendiente", method="en_linea")[:3]
             if user.is_authenticated
             else [],
@@ -529,7 +531,7 @@ def catalog(request):
 @require_POST
 def buy(request, pk):
     package = get_object_or_404(Package, pk=pk, active=True)
-    if not payments.enabled() or not package.price:
+    if not payments.enabled() or not Studio.current().has("pago_en_linea") or not package.price:
         messages.error(request, "Este paquete se compra en recepción.")
         return redirect("catalog")
     purchase = packages.new_purchase(request.user, package, "en_linea", actor=request.user)

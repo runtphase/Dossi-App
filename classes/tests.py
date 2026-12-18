@@ -1959,3 +1959,96 @@ class StudioAdministration(TestCase):
         self.assertIn("/cuenta/recuperar/", link)
         self.assertEqual(self.client.post(
             f"/equipo/administracion/cuentas/{self.boss.pk}/", levels).status_code, 403)
+
+
+@override_settings(PLATFORM_KEY="clave-de-enlace-de-prueba")
+class StudioPlan(TestCase):
+    """El plan que fija el panel decide módulos, zona, moneda y límites en las tres vistas."""
+
+    path = "/plataforma/configuracion/"
+
+    def setUp(self):
+        users = get_user_model().objects
+        self.boss = users.create_superuser("jefa", "jefa@example.com", "una-clave-larga-123")
+        self.coach = users.create_user("ana", first_name="Ana")
+        self.student = users.create_user("alumna", email="alumna@example.com")
+        self.lesson = Lesson.objects.create(
+            title="Reformer", coach="Ana", coach_account=self.coach, room="Sala 1",
+            starts=timezone.now() + timedelta(days=1), capacity=4,
+        )
+
+    def apply(self, **plan):
+        body = json.dumps(plan).encode()
+        return self.client.post(self.path, body, content_type="application/json",
+                                headers={HEADER: sign("clave-de-enlace-de-prueba", "POST",
+                                                      self.path, body)})
+
+    def test_without_plan_everything_is_offered(self):
+        studio = Studio.current()
+        self.assertIsNone(studio.modules)
+        self.assertTrue(all(studio.features().values()))
+        self.client.force_login(self.student)
+        self.assertEqual(self.client.get("/paquetes/").status_code, 200)
+
+    def test_modules_hide_pages_and_links_in_the_three_views(self):
+        response = self.apply(modules=["citas"], timezone="", currency="", max_members=None,
+                              max_staff=None)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["config"]["modules"], ["citas"])
+        self.client.force_login(self.student)
+        self.assertNotContains(self.client.get("/"), 'href="/paquetes/"')
+        for url in ("/paquetes/", "/cuenta/mensajes/", "/clase-de-prueba/", "/widget/"):
+            self.assertEqual(self.client.get(url).status_code, 404, url)
+        self.client.force_login(self.coach)
+        page = self.client.get("/coach/")
+        self.assertNotContains(page, "Mi liquidación")
+        self.assertNotContains(page, "Mis números")
+        self.assertEqual(self.client.get("/coach/liquidacion/").status_code, 404)
+        self.client.force_login(self.boss)
+        team = self.client.get("/equipo/")
+        for text in ("Nómina", "Reportes", "Interesados", "Mapa de equipos"):
+            self.assertNotContains(team, f">{text}")
+        hub = self.client.get("/equipo/administracion/")
+        self.assertContains(hub, "Citas")
+        self.assertNotContains(hub, "Ventas")
+        self.assertEqual(self.client.get("/equipo/administracion/paquetes/").status_code, 404)
+        self.assertEqual(self.client.get("/equipo/nomina/").status_code, 404)
+        self.assertEqual(self.client.get("/equipo/administracion/citas/").status_code, 200)
+
+    def test_timezone_and_currency_follow_the_plan(self):
+        from decimal import Decimal
+        from .models import Package, money
+
+        self.apply(modules=None, timezone="Asia/Tokyo", currency="usd")
+        studio = Studio.current()
+        self.assertEqual((studio.timezone_name, studio.currency), ("Asia/Tokyo", "USD"))
+        self.assertEqual(money(Decimal("10")), "$10.00 USD")
+        Package.objects.create(name="Diez", credits=10, price=Decimal("990"), validity_days=30)
+        self.client.force_login(self.student)
+        self.assertContains(self.client.get("/paquetes/"), "USD")
+        local = timezone.localtime(self.lesson.starts, timezone=__import__("zoneinfo").ZoneInfo("Asia/Tokyo"))
+        self.assertContains(self.client.get(f"/clases/{self.lesson.pk}/"), local.strftime("%H:%M"))
+
+    def test_staff_limit_blocks_new_team_accounts(self):
+        self.apply(modules=None, max_staff=1, max_members=1)
+        self.client.force_login(self.boss)
+        page = self.client.get("/equipo/administracion/cuentas/")
+        self.assertContains(page, "1 de 1")
+        self.client.post("/equipo/administracion/cuentas/", {
+            "accion": "nueva", "username": "nora", "first_name": "Nora", "last_name": "",
+            "email": "nora@example.com"})
+        self.assertFalse(get_user_model().objects.filter(username="nora").exists())
+        self.client.post("/equipo/administracion/cuentas/", {"accion": "existente",
+                                                              "existente": "alumna"})
+        self.assertFalse(get_user_model().objects.get(pk=self.student.pk).is_staff)
+        Booking.objects.create(lesson=self.lesson, user=self.student)
+        Booking.objects.create(lesson=self.lesson, user=self.coach)
+        self.assertContains(self.client.get("/equipo/administracion/"), "más alumnos activos")
+
+    def test_rejects_unknown_modules_and_bad_values(self):
+        self.assertEqual(self.apply(modules=["teletransporte"]).status_code, 400)
+        self.assertEqual(self.apply(timezone="Luna/Base").status_code, 400)
+        self.assertEqual(self.apply(max_staff=-1).status_code, 400)
+        self.assertEqual(self.apply(max_staff=True).status_code, 400)
+        self.assertIsNone(Studio.current().modules)
+        self.assertEqual(self.client.get(self.path).status_code, 403)
